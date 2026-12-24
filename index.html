@@ -3,21 +3,15 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>Somaville: a city inside you</title>
-    <meta name="description" content="Poke a living city shaped like a human body. Give it coffee, a meal, a run or the flu, and see why it reacts." />
-    <meta name="theme-color" content="#06131b" />
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2306131b'/%3E%3Cpath d='M5 27V15h6V8h10v5h6v14z' fill='%23ffb347'/%3E%3Cpath d='M5 21h6l2.5-5 4 8 2.5-3h7' fill='none' stroke='%2306131b' stroke-width='2.2' stroke-linejoin='round'/%3E%3C/svg%3E" />
-    <link rel="preload" href="/src/fonts/sofia-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="/src/style.css" />
-    <link rel="stylesheet" href="/src/ui/labels.css" />
-    <link rel="stylesheet" href="/src/ui/dialogs.css" />
-    <link rel="stylesheet" href="/src/ui/inspector.css" />
-    <link rel="stylesheet" href="/src/ui/phone.css" />
+    <title>Somaville</title>
+    <meta name="description" content="Guess what your body does, then look inside and see." />
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/src/app.css" />
   </head>
   <body>
-    <canvas id="city" aria-label="A 3D city shaped like a human body. Drag to turn, scroll to zoom."></canvas>
-    <div id="labels"></div>
-    <div id="ui"></div>
-    <script type="module" src="/src/main.ts"></script>
+    <canvas id="stage" aria-label="A human figure. Parts of it open to show what happens inside."></canvas>
+    <header><p class="brand">Somaville</p><button class="all">All questions</button></header>
+    <main id="page"><p class="say">One moment. The body is on its way.</p></main>
+    <script type="module" src="/src/app.ts"></script>
   </body>
 </html>

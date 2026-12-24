@@ -43,6 +43,8 @@ The game rests at 72 bpm and 72 mL, so about 5.2 L/min and about 7,500 L per day
 | After a meal, healthy adults peak at about 126 to 143 mg/dL, 45 to 70 minutes after eating, and return to baseline in 2 to 3 hours | | checked | https://pmc.ncbi.nlm.nih.gov/articles/PMC10973852 and https://pmc.ncbi.nlm.nih.gov/articles/PMC11097821 |
 | Liver holds about 100 g of glycogen (estimates 14 to 120 g); it is nearly used up after 12 to 24 hours without food; muscle glycogen cannot be sent to the blood | | soft | https://www.ncbi.nlm.nih.gov/books/NBK539802/ and Wikipedia "Glycogen" |
 
+| Adding fat to a meal of starch slows the stomach, and blood sugar peaks lower and later. Small studies (6 and 8 healthy people) | | checked | https://pubmed.ncbi.nlm.nih.gov/2650735/ and https://pubmed.ncbi.nlm.nih.gov/6342357/ |
+
 ## Kidneys and bladder
 
 | Fact | Value | Status | Source |
@@ -59,6 +61,7 @@ The game rests at 72 bpm and 72 mL, so about 5.2 L/min and about 7,500 L per day
 | Brain gets 750 of 5,800 mL/min at rest, about 13 percent of blood, and this does not change during exercise | | checked | OpenStax table 20.3 |
 | "The brain uses 20 percent of the body's energy" is repeated everywhere but its evidence is challenged. The game does not use it | | checked | Herculano-Houzel 2012 https://pubmed.ncbi.nlm.nih.gov/22723358/ |
 | Caffeine blocks adenosine receptors; half-life about 5 hours (range 1.5 to 9.5); peaks in the blood 30 to 45 minutes after a drink | | checked | StatPearls https://www.statpearls.com/kb/viewarticle/18756 |
+| The liver clears caffeine (enzyme CYP1A2). Only about 2 to 3 percent leaves unchanged in urine. The 1.5 to 9.5 hour half-life range is from the second page | | checked | StatPearls (above) and https://www.ncbi.nlm.nih.gov/books/NBK223808/ |
 | 400 mg of caffeine 6 hours before bed cut objectively measured sleep by more than an hour | | checked | Drake et al 2013 https://pmc.ncbi.nlm.nih.gov/articles/PMC3805807/ |
 | Sleep pressure builds while awake with a time constant of about 18 hours and falls in sleep with about 4.2 hours | | checked | Borbély two-process model https://pubmed.ncbi.nlm.nih.gov/26762182/ |
 | 17 hours awake affects performance like a blood alcohol of about 0.05 percent; 24 hours like about 0.10 percent. Simplified public-health figures | | checked | Dawson and Reid 1997; NIOSH https://archive.cdc.gov/www_cdc_gov/niosh/emres/longhourstraining/impaired.html |
@@ -78,6 +81,7 @@ The game rests at 72 bpm and 72 mL, so about 5.2 L/min and about 7,500 L per day
 | Fact | Value | Status | Source |
 |---|---|---|---|
 | Symptoms start about 2 days after infection (range 1 to 4); contagious from 1 day before symptoms to 5 to 7 days after; most contagious in the first 3 days; fever lasts 3 to 4 days; most people recover in a few days to under 2 weeks | | checked | CDC https://www.cdc.gov/flu/spread/index.html and https://www.cdc.gov/flu/signs-symptoms/index.html |
+| Fever and aches in flu come mostly from the body's own alarm signals (cytokines), the virus stays in the airways | | checked | Eccles 2005 https://pubmed.ncbi.nlm.nih.gov/16253889/ |
 | A flu shot needs about 2 weeks before antibodies protect you | | checked | CDC https://www.cdc.gov/flu/vaccines/keyfacts.html |
 | Heart rate rises about 8.5 beats per minute per 1 degree C of fever (studies say 7 to 10) | | checked | https://pubmed.ncbi.nlm.nih.gov/2424378/ |
 | Virus load model: target-cell-limited model fitted to human infections | | game uses the average fit values for beta, delta, p, c and T0; k and the starting dose are game choices | Baccam et al 2006 https://journals.asm.org/doi/10.1128/jvi.01623-05 |

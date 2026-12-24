@@ -2,64 +2,51 @@
 
 Where things stand, for the next session on any account or device. Rewrite the parts that change; do not append a diary. History lives in git.
 
-Last updated: 2026-12-24, after the second round (coffee journey, narrow and sideways layouts).
+Last updated: 2026-12-25, after the full overhaul to version 2.
 
 ## Start here (new account or device)
 
-1. `git clone https://github.com/Pratham2994/somaville.git`, then `npm install`.
-2. `npm run dev`, open `http://localhost:5173/`. One organ alone: `/preview.html?only=heart` (ids are in `src/world/layout.ts`).
-3. Read `CLAUDE.md` (commands, rules), then `docs/PLAN.md` (product, architecture, decisions), `docs/FACTS.md` (every number with its source), `docs/BRIEF.md` (the brief the helper agents used).
-4. Checks that must stay green: `npm run typecheck`, `npm test` (15 model tests), `npm run build`.
-5. Real-WebGL screenshots: `node scripts/shot.mjs "<url>" shots/<name>.png [waitMs] [w] [h] ["js"]` (needs the Playwright Chromium that Claude's tools install; `shots/` is git-ignored). Read the PNG to judge looks.
+1. `git clone https://github.com/Pratham2994/somaville.git`, then `npm install`, then `npm run dev` and open http://localhost:5173/.
+2. Read `CLAUDE.md` (commands, rules), then `docs/PLAN.md` (the idea, the look, why version 1 was dropped), then `docs/FACTS.md`.
+3. Checks that must stay green: `npm run typecheck`, `npm test` (15 model tests), `npm run build`.
 
-## What this is, and the owner's brief
+## What happened
 
-Somaville is a browser game: a living 3D city inside a human body, shown as a glass body at night. Organs are districts with lit windows, blood is traffic. The player gives the body coffee, a meal, a run, no sleep or the flu, and watches why it reacts.
-
-The owner asked for a unique, fun, learning project that uses up the weekly limit, picked "Night Shift" (the body as a working city), and said: make it right, as accurate as possible, beautiful, learning plus fun plus cool facts, make every decision, surprise me with an insane product. They also asked that helper agents do the building (Opus 5.6 at medium effort), because a large single-session run kept getting blocked. Name chosen: Somaville. Style chosen: glowing night city inside a glass body (amber windows, coral arteries, teal veins, ink-teal dark world).
+The owner rejected version 1 (the glowing night city): bad taste, not clear, a wrong-looking body, nothing meaningful. They asked for an overhaul with real thought behind it and said to build what we think is right. Version 2 keeps only the body model and the sourced facts. The old game is in git before the overhaul commit.
 
 ## Now
 
-- Playable end to end. Model, 14 districts, blood network, glass body, HUD, inspector, labels, six missions with City reports, sound toggle, phone layout. All pushed to `main`.
-- Mission 1 (Morning coffee) is a guided first run: only 5 vitals, one action button and 3 labels at the start, more appear step by step; every action flashes +/- changes on the vitals. The first coffee is a glowing mouthful that the camera follows from the mouth to the brain (`src/world/gulp.ts`); a click, a scroll or a restart lets go of it, and reduced motion skips it. Water and meals show a mouthful too, without the camera.
-- All six missions were played to the end in the real 3D page by a script that only presses the highlighted button.
-- Free play starts with 5 labels; the others show on hover or with the Labels button. A picked district gets a spotlight.
-- Layout checked with no overlaps at 900, 1024, 1180, 1280 and 1366 px wide, and on phone sizes 390x844, 360x640 and 844x390 (sideways). These are emulated sizes, not a real phone.
-- Frame rate on an Intel Arc 130T laptop GPU: 79 fps or more at 1440x900, and 58 or more at 1.5 times the pixels (heart close-up is the slowest).
-- Two picky first-player reviews and one lean-code review are done.
-- First review rounds: a fact audit (all fixes applied, see `docs/FACTS.md`) and a picky first-player review (all ten items addressed by two fix agents).
-- Model numbers are checked against sources and locked by tests: caffeine peak 30 to 45 min and half-life 5 h, two-process sleep pressure, 17 h awake about 0.05 percent alcohol and 24 h about 0.10, meal glucose rise 30 to 60 mg/dL back under 100 within 4 h, run heart rate 150 to 185 and output 3 to 5 times rest, flu symptoms near day 2 and fizzling after a shot two weeks earlier.
+- Five stories play from start to end: 4 pm coffee, run for the bus, sugar rush, long day, flu. Each one: guess, watch, answer, change, keep.
+- The body is real anatomy (BodyParts3D, CC BY 4.0), 2.8 MB, made by `scripts/anatomy.py` in Blender.
+- Checked by script at 1280x800, 900x700, 390x844 and 844x390: no errors, no overlaps, every story finishes. Emulated sizes, not a real phone.
+- One fresh critique was done and all 12 findings were fixed, three of them science mistakes.
 
-## Known gaps (nothing here blocks play)
+## Known gaps
 
-- Not checked: sound by ear, and a real phone.
-- From far away the body is calmer and sharper, but it still reads partly as a medical hologram. The city is clear only in close-ups. The next idea is taller, fewer towers per district and less gut and vessel detail at far zoom.
-- The heart close-up has few visible towers. The arms look like flat glass slabs up close.
-- Flu has long quiet stretches (about 40 seconds before the first symptoms at 1 hr/s).
-- Game-choice numbers (not facts) are listed in `docs/PLAN.md` under "What is simplified" and in `docs/FACTS.md` under "Game choices".
-- GitHub Pages hosting is not set up, because it makes the game public and the owner has not said yes.
+- The owner has not judged version 2 yet. Their taste decides what comes next.
+- Not checked: a real phone, Safari, Firefox, frame rate on a weak laptop, a screen reader.
+- There is no sound.
+- Up close, the liver shows seams between its real segments, and the lungs are smooth, rebuilt shapes.
+- The anatomy set has no leg muscles, so the bus story colours the skin over them.
+- The name Somaville still means "body town", but the city is gone.
 
 ## Next
 
-1. Make the whole-body view read as a city (see the gaps above).
-2. Give the quiet part of Flu season something to watch.
-3. Listen to the sound, and try a real phone.
-4. Ask the owner about GitHub Pages.
-
-## How the helper-agent build worked (reuse it)
-
-The lead wrote the contracts first (`src/sim`, `layout.ts`, `api.ts`, `rhythm.ts`, `buildings.ts`, `glass.ts`, `stage.ts`, `src/dev/preview.ts`, `scripts/shot.mjs`, `docs/BRIEF.md`, `docs/FACTS.md`), then ran parallel Opus 5.6 medium-effort agents that each owned separate files: organs A, organs B, blood, world core, ui. Then a fresh reviewer and a fact auditor (report only, no edits), then two fix agents with split ownership. Agents never committed; the lead typechecked, tested, committed and pushed. Keep file ownership split to avoid clashes.
+1. Get the owner's view of the look and the coffee story, and act on it.
+2. Try it on a real phone.
+3. Ideas for more stories: a hot day, holding your breath, a scare.
+4. Ask the owner about the name and about GitHub Pages.
 
 ## Owner preferences (their global rules, in case this account does not have them)
 
 - Replies: ASD-STE100 Simplified Technical English, short sentences, answer first, numbered steps, never drop "not" or "only", no em dashes anywhere (chat, code, docs, commits).
-- Commits: subject one short imperative sentence under about 60 characters, body at most one or two short sentences, no bullet lists, no emojis. No `Co-Authored-By` or any AI credit line in commits or PR text.
+- Commits: subject one short imperative sentence under about 60 characters, body at most one or two short sentences, no bullet lists, no emojis. No AI credit line in commits or PR text.
 - Never force-push, delete branches or rewrite pushed history. Never commit secrets.
-- No time or effort estimates (say small, medium or large). Do the whole task, do not split into days.
-- Code: lean, readable, comments only to say why, no banner or filename comments, files under 800 lines, run typecheck and the real tests before saying done, prefer end to end checks over unit tests (the model tests here guard numbers that could drift silently).
-- Check web UI in a real browser and read screenshots; take screenshots only for looks.
-- Project knowledge lives in the repo (`CLAUDE.md`, `CONTEXT.md`, `docs/PLAN.md`), not in auto memory. Pull at the start, update this file and push at the end of a piece of work.
+- No time or effort estimates (say small, medium or large). Do the whole task.
+- Code: lean, readable, comments only to say why, files under 800 lines, run typecheck and the real tests before saying done.
+- When they reject something, question the idea first. Do not polish it.
 
 ## Open questions
 
 - Host the game publicly on GitHub Pages? (needs the owner's yes)
+- Keep the name Somaville?

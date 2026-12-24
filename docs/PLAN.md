@@ -1,73 +1,91 @@
 # Plan
 
-## Product
+Version 2. The first version (a glowing night city inside a glass body) was dropped on 2026-12-25; its plan is in `docs/archive/PLAN-v1.md`.
 
-Somaville is a browser game. The player looks at a glass human body at night. Inside, every organ is a small city district with lit windows, and blood is the traffic. The player pokes the body with a coffee, a meal, a run, no sleep or the flu, then watches what happens and why.
+## Why version 1 failed
 
-It is for curious people with no biology background. The one thing they must do is cause something and understand the reaction. Learning comes from live numbers, a "did you know" fact per organ (each with a source), a "what is simplified" note, and six short missions with a report at the end.
+- It showed everything at once: 14 organs, 11 numbers, 8 buttons. Nobody could tell where to look.
+- The body was a flat outline with a thickness, and the look (dark, neon, glowing) was the usual science-fiction medical screen.
+- The player pressed a button and waited while numbers moved. There was no real choice and no reason to care.
 
-First version is done when: the 14 districts render and move with the model, the six missions can be completed, every organ has a source-backed fact, and it holds 50 fps or better on a laptop GPU.
+## The idea
+
+You make small choices with your body every day and never see what they do. This game shows you.
+
+Each story is one everyday question. You guess first, then you move time with your own hand and look inside a real human body, then you change the choice and see if you can do better. People remember an answer they guessed wrong, so the guess is the heart of the game.
+
+For whom: a curious person with no biology background, on a phone or a laptop, with two minutes to spare.
+
+The one thing they must be able to do: guess, see the true answer happen in the body, and say why in one sentence.
+
+## A story, step by step
+
+1. **Ask.** A question in plain words. The body stands there, closed.
+2. **Guess.** One control. No right-or-wrong shame: the guess stays on screen as a mark.
+3. **Watch.** The player drags time forward. The body opens only where something happens, and only that organ has colour. One sentence per moment.
+4. **Answer.** The truth next to the guess.
+5. **Try.** The player changes the choice (when, what, how much) and the result changes at once.
+6. **Keep.** One sentence to take away, with its source.
+
+| Story | Question | Guess | Then change |
+|---|---|---|---|
+| Coffee | You drink a coffee at 4 pm. How much of its caffeine is still in you at 11 pm? | 0 to 100% | The hour of the cup |
+| Bus | You sprint for the bus. How much of your blood goes to your muscles? | 0 to 100% | How hard you run |
+| Juice | Toast and juice. How long until your blood sugar is back to normal? | 0 to 6 hours | How much fat goes with the same sugar |
+| Long day | After how many hours awake do you react like someone who has been drinking? | 6 to 40 hours | Hours awake |
+| Flu | You catch the flu now. When do you start to feel it? | Hours | The flu shot, two weeks before |
+
+## The look
+
+One sheet of coloured studio paper, a different strong colour for each story. A real, solid human figure in the same colour as the paper, like an unpainted teaching model. The skin opens like a cut in clay, and the organ inside is the only thing with its own colour. So the eye always knows where to go.
+
+The same 100 grains tell every story: caffeine, drops of blood, sugar, tiredness, viruses. You can follow them and count them.
+
+No panels, no cards, no glow, no dashboard. At most one number on screen.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-  user([Player]) --> ui[UI: HUD, inspector, missions]
-  ui -->|actions| sim[Body model]
-  sim -->|vitals| ui
-  sim -->|vitals| world[3D city]
-  world -->|picks| ui
-  facts[(docs/FACTS.md and src/data)] --> ui
-  subgraph world3d[3D city]
-    stage[Stage: renderer, bloom, camera]
-    organs[14 districts]
-    blood[Vessels and cells]
-    shell[Glass body]
-  end
-  world --- world3d
+  player([Player]) --> story[Story player: ask, guess, watch, answer, try, keep]
+  story -->|choice and time| sim[Body model, src/sim]
+  sim -->|numbers| story
+  story -->|openings, paint, camera| figure[Figure: skin and organs]
+  studio[Studio: paper, light, camera] --- figure
+  bp3d[(BodyParts3D anatomy)] -->|scripts/anatomy.py| glb[(public/body.glb)] --> figure
+  facts[(docs/FACTS.md)] --> story
 ```
 
-The model steps in minutes of body time. The screen runs at real time; the player picks how many body minutes pass per real second (pause, 1 min/s, 10 min/s, 1 hr/s, 1 day/s). The heart and breath on screen keep real-time rhythm at any speed.
+The body model and its tests are kept from version 1. A story runs the model once for each choice and keeps the whole run, so time can be dragged both ways.
 
 ## Parts
 
 | Part | What it does | Status |
 |---|---|---|
-| Body model | Caffeine, sleep pressure, glucose and insulin, digestion, heart and blood flow, lungs, temperature, kidneys and bladder, flu and vaccine | done, 15 tests |
-| Stage | Renderer, bloom, orbit camera, sky and floor | done |
-| Districts | Brain, lungs, heart, liver, stomach, pancreas, gut, colon, kidneys, bladder, muscle, marrow and frame, immune | done |
-| Blood network | Vessels to every organ, flow shared by real organ blood share, caffeine motes | done |
-| Glass body and assembly | Shell, picking, focus camera, label anchors | done |
-| Mouthful | Coffee, water and meals are seen going down; the first coffee is followed by the camera to the brain | done |
-| UI and missions | HUD, inspector, labels, six missions, reports, step-by-step reveal, change flashes, phone layout | done |
-| Sound | Quiet heartbeat | done, unchecked by ear |
-| Hosting | GitHub Pages | todo |
+| Body model | Unchanged from version 1, 15 tests | done |
+| Anatomy | Real organs in one small file | done |
+| Figure and studio | Clay body, openings, paint, light, camera | done |
+| Story player | The six steps, the time strip, the guess | done |
+| Coffee | First story, sets the standard | done |
+| Bus, juice, all-nighter, flu | Same player, own content | done |
+| Hosting | GitHub Pages, needs the owner's yes | todo |
 
 ## Decisions
 
 | Date | Decision | Why |
 |---|---|---|
-| 2026-12-24 | Name: Somaville | "Soma" is Greek for body. A repo search found no clash. |
-| 2026-12-24 | Style: glowing night city inside a glass body, amber windows, coral arteries, teal veins | Most beautiful and most readable. A flat poster look was less deep, textbook realism was less fun. |
-| 2026-12-24 | three.js with TypeScript and Vite, no other runtime dependency | Runs in any browser, no install, small. |
-| 2026-12-24 | The model is plain TypeScript with no rendering, tested with node | Numbers can be checked without a GPU. |
-| 2026-12-24 | Organ blood shares use the OpenStax rest, mild and maximal exercise table | A real source for the "blood moves to muscle" lesson. |
-| 2026-12-24 | Flu uses the Baccam target-cell-limited model with its average fit values, plus a game starting dose and eclipse rate | Symptoms then start about 2 days after exposure, as CDC says. |
-| 2026-12-24 | "Feels awake" and "Actually performing" are shown as two bars | It is the clearest honest way to show that caffeine hides tiredness. Both are game formulas. |
-| 2026-12-24 | Mission 1 starts with tiredness at 0.45 (a short night) | One 5-hour night gives about 0.2 in the model; 0.45 makes the gap between feeling awake and performing visible. A game choice. |
-| 2026-12-24 | Brain blood flow is held at 750 mL/min and the other organs share the rest | The textbook table says brain supply does not change in exercise. |
-| 2026-12-24 | Free play starts with 5 labels, the rest show on hover or with the Labels button | 14 labels made it look like an anatomy chart. |
-| 2026-12-24 | Resting districts glow less (bloom 0.5 from afar) | Brightness should mean that a district reacts. |
-| 2026-12-24 | The alcohol comparison shows only between 17 and 24 hours awake | Those are the two published points. |
-| 2026-12-24 | The "brain uses 20 percent of energy" claim is not used | Its evidence is challenged (Herculano-Houzel 2012). |
-| 2026-12-24 | Heart output per day is derived from cardiac output (about 7,500 L), not the 14,000 L in one textbook page | The textbook figure does not match its own cardiac output. |
+| 2026-12-25 | Drop the city, the glass body, free play, the missions and the panels | See "Why version 1 failed". |
+| 2026-12-25 | Guess before you see | It gives the player a stake, and a wrong guess is what makes the answer stick. |
+| 2026-12-25 | Real anatomy from BodyParts3D | The owner said the body looked wrong. It was: it was drawn in code. This is one real man, licence CC BY 4.0 with a credit line. |
+| 2026-12-25 | One colour per story, body in the paper's colour | Only the organ that matters stands out. |
+| 2026-12-25 | Every plate in the juice story has the same 60 g of sugar | A first version compared a burger with toast. The burger also had more sugar, so the lesson about fat was not fair. |
+| 2026-12-25 | No React | The screen is one 3D scene, a few lines of text and one control. |
 
 ## What is simplified
 
-- Caffeine: one dose size (95 mg), effect from a single half-effect point (150 mg in the body).
-- Sleep: two-process model with the published time constants; real sleep has stages and individual differences.
-- Glucose: one tuned loop. Peaks (about 130 mg/dL, 35 to 85 min) sit inside the published ranges, not fitted to a person.
-- Flu: a viral dose and eclipse rate chosen for the right clock. Vaccine strength is higher than real life to show the idea.
-- Blood flow: shares from a textbook table for a young healthy person, interpolated by exercise level.
-- The coffee mouthful takes 8 seconds to reach the brain. In a real body it takes many minutes. The way is real: stomach, gut, portal vein, liver, right heart, lungs, left heart, neck artery. A game choice, so the player sees cause and effect.
-- Everything visual (towers, windows, cargo) is a metaphor and not to scale.
+- The lungs' outer surface is rebuilt around the real airways and vessels, because the anatomy set has none.
+- The way the grains travel is drawn by hand along the big vessels, and they move faster than real blood would on screen. How many there are, and where, comes from the model.
+- The drops in the bus story show shares of the flow, not amounts.
+- The flu shot in the game works better than a real one. The story says so.
+- The body is one man's. Bodies differ.
+- Model limits are listed in `docs/archive/PLAN-v1.md` under "What is simplified" and still hold.
