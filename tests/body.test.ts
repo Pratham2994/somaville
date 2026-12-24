@@ -186,3 +186,13 @@ test('a long fast empties the liver store without crashing glucose', () => {
   assert.equal(b.liverGlycogen, 0);
   within(b.glucose, 70, 95, 'fasting glucose');
 });
+
+test('zero or negative time changes nothing and never makes NaN', () => {
+  const b = newBody(9);
+  eat(b, 'quick');
+  advance(b, 30);
+  const before = JSON.stringify(b);
+  advance(b, 0);
+  advance(b, -5);
+  assert.equal(JSON.stringify(b), before);
+});

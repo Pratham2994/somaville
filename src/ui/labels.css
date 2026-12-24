@@ -1,0 +1,65 @@
+#labels {
+  position: fixed;
+  top: var(--stage-top, 0);
+  left: 0;
+  width: 100%;
+  height: var(--stage-height, 100dvh);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+#labels.off {
+  display: none;
+}
+
+#labels svg {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: var(--dim);
+  stroke-width: 1;
+}
+
+#labels g {
+  opacity: 0.55;
+}
+
+#labels circle {
+  fill: var(--text);
+  stroke: none;
+}
+
+#labels g.hot,
+#labels g.selected {
+  opacity: 1;
+  stroke: var(--amber);
+}
+
+.tag {
+  position: absolute;
+  top: 0;
+  left: 0;
+  min-height: 28px;
+  font-size: 14px;
+  white-space: nowrap;
+  color: var(--dim);
+  padding: 0 9px;
+  border-radius: 6px;
+  background: rgba(7, 22, 31, 0.72);
+  pointer-events: auto;
+}
+
+.tag b {
+  font-weight: 700;
+  color: var(--text);
+}
+
+.tag:hover b,
+.tag.selected b {
+  color: var(--amber);
+}
+
+#labels.has-selection .tag:not(.selected, :hover) {
+  opacity: 0.75;
+}

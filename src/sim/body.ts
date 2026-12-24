@@ -197,6 +197,7 @@ export function step(b: Body, dt: number): void {
 }
 
 export function advance(b: Body, minutes: number): void {
+  if (!(minutes > 0)) return;
   const n = Math.max(1, Math.ceil(minutes / 0.5));
   const dt = minutes / n;
   for (let i = 0; i < n; i++) step(b, dt);

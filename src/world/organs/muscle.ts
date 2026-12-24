@@ -79,8 +79,8 @@ interface Limb {
 const LIMBS: Limb[] = [
   { from: [1.75, -3.1, 0], to: [1.75, -6.6, 0], wide: 0.56, deep: 0.5, strands: 15, belly: 0.85 },
   { from: [1.75, -6.6, 0], to: [1.65, -9.0, 0], wide: 0.4, deep: 0.36, strands: 12, belly: 0.65 },
-  { from: [3.6, 4.2, 0], to: [4.5, 1.2, 0], wide: 0.27, deep: 0.28, strands: 11, belly: 0.9 },
-  { from: [4.5, 1.2, 0], to: [5.1, -2.2, 0], wide: 0.23, deep: 0.24, strands: 10, belly: 0.6 },
+  { from: [3.45, 4.1, 0], to: [4.2, 1.2, 0], wide: 0.27, deep: 0.28, strands: 11, belly: 0.9 },
+  { from: [4.2, 1.2, 0], to: [4.8, -2.2, 0], wide: 0.23, deep: 0.24, strands: 10, belly: 0.6 },
 ];
 
 function bundles(): Bundle[] {

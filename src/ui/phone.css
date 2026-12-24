@@ -1,0 +1,276 @@
+@media (max-width: 899px) {
+  :root {
+    --edge: 8px;
+    --dock: calc(180px + env(safe-area-inset-bottom));
+  }
+
+  .wide,
+  .brand p,
+  .toolbar span,
+  kbd {
+    display: none;
+  }
+
+  .narrow {
+    display: inline;
+  }
+
+  header {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    padding: 4px var(--edge);
+  }
+
+  .brand,
+  .clock,
+  .toolbar,
+  .sidebar,
+  .inspector {
+    position: static;
+  }
+
+  header::before {
+    display: none;
+  }
+
+  .toolbar {
+    border: 0;
+    background: none;
+    backdrop-filter: none;
+    padding: 0;
+  }
+
+  h1 {
+    font-size: 25px;
+  }
+
+  .clock {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    translate: none;
+    justify-content: space-between;
+    width: 100%;
+    padding: 2px 4px 2px 10px;
+    gap: 0;
+  }
+
+  .time {
+    gap: 5px;
+    font-size: 14px;
+  }
+
+  .time .day {
+    min-width: 0;
+  }
+
+  .time b {
+    font-size: 20px;
+  }
+
+  .time .icon {
+    width: 20px;
+    height: 20px;
+  }
+
+  .speeds {
+    gap: 0;
+  }
+
+  .speeds button {
+    min-width: 42px;
+    min-height: 44px;
+    padding: 0 4px;
+    font-size: 13.5px;
+  }
+
+  .toolbar {
+    gap: 0;
+  }
+
+  .toolbar button {
+    min-width: 44px;
+    height: 44px;
+    place-content: center;
+  }
+
+  .dock {
+    position: absolute;
+    left: var(--edge);
+    right: var(--edge);
+    bottom: calc(var(--edge) + env(safe-area-inset-bottom));
+    translate: none;
+  }
+
+  .tabs {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 6px;
+  }
+
+  .tabs button {
+    flex: 1;
+    display: flex;
+    justify-content: center;
+    align-items: baseline;
+    gap: 8px;
+    min-height: 44px;
+    line-height: 44px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--panel);
+    font-weight: 700;
+  }
+
+  .tabs small {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--dim);
+  }
+
+  .tabs button[aria-pressed='true'] {
+    border-color: var(--amber);
+    color: var(--amber);
+  }
+
+  .dispatch {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    padding: 4px;
+  }
+
+  .dispatch > button,
+  .dispatch [data-action='run'] {
+    width: auto;
+    min-height: 50px;
+    gap: 2px;
+  }
+
+  .menu {
+    left: 0;
+    right: 0;
+    width: auto;
+  }
+
+  .menu button {
+    min-height: 48px;
+  }
+
+  .sidebar,
+  .inspector {
+    position: absolute;
+    top: auto;
+    left: var(--edge);
+    right: var(--edge);
+    bottom: var(--dock);
+    width: auto;
+    max-height: 46dvh;
+  }
+
+  .sidebar {
+    display: block;
+  }
+
+  .sidebar > *,
+  .inspecting .sidebar > * {
+    display: none;
+  }
+
+  [data-drawer='vitals']:not(.inspecting) .vitals,
+  [data-drawer='mission']:not(.inspecting) .card {
+    display: block;
+    max-height: 46dvh;
+    overflow: auto;
+  }
+
+  .rows {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2px 18px;
+  }
+
+  .row,
+  .row[data-row='feel'],
+  .row[data-row='perform'] {
+    margin: 0;
+    padding: 4px 0 0;
+    border: 0;
+  }
+
+  .row .label,
+  .row .value {
+    font-size: 13px;
+  }
+
+  .card {
+    padding: 12px 14px;
+  }
+
+  .card .brief {
+    display: none;
+  }
+
+  .card .buttons {
+    margin-top: 4px;
+  }
+
+  .button,
+  .link:not(.awake .link) {
+    min-height: 44px;
+  }
+
+  .awake .link {
+    padding: 12px 8px;
+    margin: -12px 0;
+  }
+
+  .close {
+    width: 44px;
+    height: 44px;
+  }
+
+  .inspector {
+    padding: 14px 16px;
+    animation-name: rise;
+  }
+
+  .inspector h2 {
+    font-size: 27px;
+  }
+
+  .inspector summary {
+    padding: 11px 0;
+  }
+
+  .inspector details {
+    margin: 4px 0;
+  }
+
+  .tag {
+    font-size: 13px;
+    min-height: 36px;
+  }
+
+  .tag::after {
+    content: '';
+    position: absolute;
+    inset: -4px 0;
+  }
+
+  .tag span {
+    display: none;
+  }
+
+  .toast:not(:last-child) {
+    display: none;
+  }
+
+  .toasts {
+    bottom: calc(100dvh - var(--stage-top) - var(--stage-height) + 8px);
+    width: calc(100vw - 16px);
+  }
+
+  dialog {
+    padding: 20px 18px;
+  }
+}
