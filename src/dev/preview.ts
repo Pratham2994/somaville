@@ -59,7 +59,7 @@ window.preview = { body, sim, found, frames: 0, stage };
 
 let last = performance.now();
 function frame(now: number) {
-  const dt = Math.min(0.1, (now - last) / 1000);
+  const dt = Math.max(0, Math.min(0.1, (now - last) / 1000));
   last = now;
   sim.advance(body, dt * speed);
   const v = vitals(body);

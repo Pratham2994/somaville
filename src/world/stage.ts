@@ -19,6 +19,7 @@ export interface Stage {
   focus(target: THREE.Vector3, distance: number): void;
   resetView(): void;
   setBloom(on: boolean): void;
+  setPixelRatioCap(cap: number): void;
 }
 
 const skyVertex = /* glsl */ `
@@ -105,7 +106,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   const home = { target: new THREE.Vector3(0, -0.2, 0), distance: 40 };
   const goal = { target: home.target.clone(), distance: home.distance };
   let moving = false;
-  let bloomOn = true;
+  let pixelCap = 1.75;
 
   const stage: Stage = {
     renderer,
@@ -116,7 +117,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     resize() {
       const w = canvas.clientWidth || 1;
       const h = canvas.clientHeight || 1;
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, pixelCap));
       renderer.setSize(w, h, false);
       composer.setSize(w, h);
       camera.aspect = w / h;
@@ -139,7 +140,11 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
       moving = true;
     },
     setBloom(on) {
-      bloomOn = on;
+      bloom.enabled = on;
+    },
+    setPixelRatioCap(cap) {
+      pixelCap = cap;
+      stage.resize();
     },
     render(dt) {
       stage.time += dt;
@@ -152,8 +157,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
         if (controls.target.distanceTo(goal.target) < 0.01 && Math.abs(d - goal.distance) < 0.05) moving = false;
       }
       controls.update();
-      if (bloomOn) composer.render(dt);
-      else renderer.render(scene, camera);
+      composer.render(dt);
     },
   };
 

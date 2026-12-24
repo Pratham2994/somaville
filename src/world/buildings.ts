@@ -17,15 +17,15 @@ export interface CityOptions {
 
 const vertex = /* glsl */ `
 attribute float aSeed;
-varying vec3 vWorld;
+varying vec3 vWorld; // organ-local, so windows stay put when the district moves
 varying vec3 vNormal;
 varying float vSeed;
 void main() {
-  vec4 wp = modelMatrix * instanceMatrix * vec4(position, 1.0);
-  vWorld = wp.xyz;
-  vNormal = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * normal);
+  vec4 lp = instanceMatrix * vec4(position, 1.0);
+  vWorld = lp.xyz;
+  vNormal = normalize(mat3(instanceMatrix) * normal);
   vSeed = aSeed;
-  gl_Position = projectionMatrix * viewMatrix * wp;
+  gl_Position = projectionMatrix * viewMatrix * modelMatrix * lp;
 }`;
 
 const fragment = /* glsl */ `

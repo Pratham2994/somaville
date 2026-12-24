@@ -36,7 +36,7 @@ export const SPOTS: Record<OrganId, Spot> = {
   colon: { pos: [0, -1.45, 0.1], size: [3.8, 2.4, 1.5], side: 'left' },
   kidneys: { pos: [0, -0.2, -0.85], size: [3.0, 1.0, 0.8], side: 'left' },
   bladder: { pos: [0, -3.0, 0.2], size: [0.9, 0.9, 0.9], side: 'left' },
-  muscle: { pos: [0, -5.5, 0], size: [9.0, 9.0, 1.4], side: 'right' },
+  muscle: { pos: [1.8, -4.8, 0], size: [9.0, 9.0, 1.4], side: 'right' },
   marrow: { pos: [-1.55, -5.2, 0], size: [0.6, 3.2, 0.6], side: 'left' },
   immune: { pos: [0, 3.2, 0.2], size: [6.0, 8.0, 1.6], side: 'right' },
   skin: { pos: [0, 0, 0], size: [10.6, 18.5, 3], side: 'right' },

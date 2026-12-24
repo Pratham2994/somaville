@@ -17,6 +17,7 @@ const FLOW: Record<Route, [number, number, number]> = {
 export const ROUTES = Object.keys(FLOW) as Route[];
 
 export interface Vitals {
+  asleep: boolean;
   day: number;
   hour: number;
   hr: number;
@@ -100,9 +101,10 @@ export function vitals(b: Body): Vitals {
   const awakeHours = b.asleep ? 0 : b.awakeMin / 60;
 
   const urine = b.urineRate;
-  const melatonin = b.asleep ? 1 : clamp((hour >= 12 ? hour - 20.5 : hour + 3.5) / 2);
+  const melatonin = b.asleep ? 1 : hour >= 20.5 ? clamp((hour - 20.5) / 2.5) : hour < 6 ? 1 : clamp(1 - (hour - 6) / 2);
 
   return {
+    asleep: b.asleep,
     day: Math.floor(b.t / DAY),
     hour,
     hr: b.hr,
