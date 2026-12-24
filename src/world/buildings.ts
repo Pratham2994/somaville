@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { PALETTE } from './layout.ts';
 
+// Wide enough that single towers still stand apart when the whole body is in view.
+const TOWER_WIDTH = 1.4;
+
 export interface CityOptions {
   count: number;
   // True when the organ-local point is inside the organ volume.
@@ -16,7 +19,7 @@ export interface CityOptions {
 }
 
 const vertex = /* glsl */ `
-#define MIN_WINDOW 7.0
+#define MIN_WINDOW 6.0
 attribute float aSeed;
 uniform float uDensity;
 uniform float uHeight;
@@ -63,7 +66,7 @@ void main() {
   vec2 cell = vec2(u, vWorld.y) * uDensity;
   float level = floor(vLod);
   cell *= exp2(-level);
-  float glow = mix(windows(cell), windows(cell * 0.5), smoothstep(0.3, 0.7, vLod - level)) * (1.0 + 0.75 * vLod);
+  float glow = mix(windows(cell), windows(cell * 0.5), smoothstep(0.3, 0.7, vLod - level)) * (1.0 + 0.6 * vLod);
   float diff = 0.3 + 0.7 * max(dot(n, normalize(vec3(-0.4, 0.8, 0.5))), 0.0);
   float far = min(vLod, 1.5);
   vec3 col = uTint * diff * (0.55 - 0.2 * far);
@@ -123,7 +126,7 @@ export class City {
         }
       }
       if (hi <= lo) continue;
-      const w = w0 + rand() * (w1 - w0);
+      const w = (w0 + rand() * (w1 - w0)) * TOWER_WIDTH;
       const h = Math.max(0.05, (hi - lo) * (f0 + rand() * (f1 - f0)));
       q.setFromAxisAngle(yAxis, (rand() - 0.5) * 0.5);
       m.compose(new THREE.Vector3(x, lo, z), q, new THREE.Vector3(w, h, w * (0.8 + rand() * 0.5)));

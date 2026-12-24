@@ -2,7 +2,7 @@
 
 Where things stand, for the next session on any account or device. Rewrite the parts that change; do not append a diary. History lives in git.
 
-Last updated: 2026-12-24, end of the first build session.
+Last updated: 2026-12-24, after the second round (coffee journey, narrow and sideways layouts).
 
 ## Start here (new account or device)
 
@@ -21,26 +21,29 @@ The owner asked for a unique, fun, learning project that uses up the weekly limi
 ## Now
 
 - Playable end to end. Model, 14 districts, blood network, glass body, HUD, inspector, labels, six missions with City reports, sound toggle, phone layout. All pushed to `main`.
-- Mission 1 (Morning coffee) is a guided first run: only 5 vitals, one action button and 3 labels at the start, more appear step by step; every action flashes +/- changes on the vitals; caffeine motes (gold) ride the carotid arteries to the brain.
-- Review rounds done once each: a fact audit (all fixes applied, see `docs/FACTS.md`) and a picky first-player review (all ten items addressed by two fix agents).
+- Mission 1 (Morning coffee) is a guided first run: only 5 vitals, one action button and 3 labels at the start, more appear step by step; every action flashes +/- changes on the vitals. The first coffee is a glowing mouthful that the camera follows from the mouth to the brain (`src/world/gulp.ts`); a click, a scroll or a restart lets go of it, and reduced motion skips it. Water and meals show a mouthful too, without the camera.
+- All six missions were played to the end in the real 3D page by a script that only presses the highlighted button.
+- Free play starts with 5 labels; the others show on hover or with the Labels button. A picked district gets a spotlight.
+- Layout checked with no overlaps at 900, 1024, 1180, 1280 and 1366 px wide, and on phone sizes 390x844, 360x640 and 844x390 (sideways). These are emulated sizes, not a real phone.
+- Frame rate on an Intel Arc 130T laptop GPU: 79 fps or more at 1440x900, and 58 or more at 1.5 times the pixels (heart close-up is the slowest).
+- Two picky first-player reviews and one lean-code review are done.
+- First review rounds: a fact audit (all fixes applied, see `docs/FACTS.md`) and a picky first-player review (all ten items addressed by two fix agents).
 - Model numbers are checked against sources and locked by tests: caffeine peak 30 to 45 min and half-life 5 h, two-process sleep pressure, 17 h awake about 0.05 percent alcohol and 24 h about 0.10, meal glucose rise 30 to 60 mg/dL back under 100 within 4 h, run heart rate 150 to 185 and output 3 to 5 times rest, flu symptoms near day 2 and fizzling after a shot two weeks earlier.
 
 ## Known gaps (nothing here blocks play)
 
-- Not checked at all: sound by ear, a real phone, reduced motion, widths 900 to 1360 px.
-- Missions 2 to 6 were played end to end only with `?noworld` (no 3D). A run of each in the full 3D page is still to do. The last flu run in the real page was started but its result was not read.
-- Heart close-up frame rate was seen low once while other programs loaded the GPU; recheck on an idle machine. Target is 50 fps or better on a laptop GPU.
-- Phone: arms still pass behind some label tags; Free play vitals scroll to leave room for the body.
-- The full-body look was improved (brighter windows, dimmer muscle, vessels and bones at rest) but has had one critique round only. It should read as a night city, not a medical diagram. Judge it again with fresh eyes.
+- Not checked: sound by ear, and a real phone.
+- From far away the body is calmer and sharper, but it still reads partly as a medical hologram. The city is clear only in close-ups. The next idea is taller, fewer towers per district and less gut and vessel detail at far zoom.
+- The heart close-up has few visible towers. The arms look like flat glass slabs up close.
+- Flu has long quiet stretches (about 40 seconds before the first symptoms at 1 hr/s).
 - Game-choice numbers (not facts) are listed in `docs/PLAN.md` under "What is simplified" and in `docs/FACTS.md` under "Game choices".
-- Lean-code stake: 3 new functions used once (`liveTwin`, `nextStep` in `src/main.ts`, `reason` in `src/ui/hud.ts`); acceptable, inline them if a reviewer prefers. No fresh lean-code agent review was run.
 - GitHub Pages hosting is not set up, because it makes the game public and the owner has not said yes.
 
 ## Next
 
-1. Play all six missions in the real 3D page, fix anything flat or broken.
-2. Second critique round by a fresh agent on the full-body look and the first 10 seconds.
-3. Idle-machine performance check, then phone check.
+1. Make the whole-body view read as a city (see the gaps above).
+2. Give the quiet part of Flu season something to watch.
+3. Listen to the sound, and try a real phone.
 4. Ask the owner about GitHub Pages.
 
 ## How the helper-agent build worked (reuse it)

@@ -11,7 +11,7 @@ const FOV = 32;
 const DESKTOP_WIDTH = 900;
 const DESKTOP = { halfHeight: 12.9, y: -0.6 };
 const PHONE = { halfHeight: 11.8, y: -0.3 };
-const BLOOM_FAR = 0.85;
+const BLOOM_FAR = 0.5;
 const BLOOM_NEAR = 0.4;
 
 export interface Stage {

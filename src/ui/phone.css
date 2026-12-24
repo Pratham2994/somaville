@@ -384,3 +384,49 @@
     padding: 20px 18px;
   }
 }
+
+/* A phone on its side: the body on the left, all controls on the right. */
+@media (max-width: 899px) and (max-height: 500px) and (orientation: landscape) {
+  header,
+  .dock,
+  .inspector {
+    position: absolute;
+    left: 50%;
+    right: 0;
+  }
+
+  .dock {
+    right: var(--edge);
+    bottom: 8px;
+  }
+
+  .step,
+  .toast {
+    height: 56px;
+  }
+
+  .inspector {
+    top: 106px;
+    right: var(--edge);
+    bottom: 8px;
+    max-height: none;
+  }
+
+  .sidebar {
+    left: var(--edge);
+    right: auto;
+    top: 8px;
+    bottom: 8px;
+    width: 27vw;
+    max-height: none;
+  }
+
+  [data-drawer='vitals']:not(.inspecting) .vitals,
+  [data-drawer='mission']:not(.inspecting) .card {
+    max-height: 100%;
+  }
+
+  .rows {
+    grid-template-columns: 1fr;
+  }
+}

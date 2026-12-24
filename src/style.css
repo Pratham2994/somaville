@@ -101,8 +101,8 @@ a:hover,
 #city {
   position: fixed;
   top: var(--stage-top, 0);
-  left: 0;
-  width: 100%;
+  left: var(--stage-left, 0);
+  width: var(--stage-width, 100%);
   height: var(--stage-height, 100dvh);
   display: block;
   touch-action: none;
@@ -112,6 +112,20 @@ a:hover,
   position: fixed;
   inset: 0;
   pointer-events: none;
+}
+
+/* A spotlight on the picked district. The neighbours are just as bright without it. */
+#labels::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle closest-side, transparent 55%, rgba(6, 19, 27, 0.72) 130%);
+  opacity: 0;
+  transition: opacity 0.5s;
+}
+
+#labels.spotlight::before {
+  opacity: 1;
 }
 
 .panel,
@@ -775,6 +789,36 @@ kbd {
 
   .dispatch [data-action='run'] {
     width: 104px;
+  }
+}
+
+/* The clock, the toolbar and the title need the whole width here, or the toolbar covers the speeds. */
+@media (min-width: 900px) and (max-width: 1240px) {
+  .toolbar button {
+    width: 42px;
+    min-width: 0;
+    height: 42px;
+    place-content: center;
+  }
+
+  .toolbar span {
+    display: none;
+  }
+
+  .clock {
+    left: 156px;
+    translate: none;
+    gap: 0 12px;
+  }
+}
+
+@media (min-width: 900px) and (max-width: 960px) {
+  .sky {
+    display: none;
+  }
+
+  .speeds button {
+    padding: 0 6px;
   }
 }
 

@@ -187,6 +187,8 @@ export const MISSIONS: Mission[] = [
     next: ({ s }) =>
       s.coffees === 0
         ? { text: 'Press Coffee to drink a cup.', press: 'coffee' }
+        : s.caffeine.value < 55
+        ? { text: 'Follow the gold. It goes through the stomach, gut, liver, heart and lungs to the brain. Then watch Caffeine in blood climb.' }
         : { text: 'Run the clock at 10 min/s. Compare Feels awake with Actually performing.', press: 10 },
     start: () => newBody(7, 0.45),
     goals: [
@@ -274,7 +276,11 @@ export const MISSIONS: Mission[] = [
     brief: '22:00 after a long day. Keep the city awake until 07:00. Coffee is allowed.',
     adds: { vitals: ['bladder'], actions: ['water', 'sleep', 'restroom'] },
     labels: ['brain', 'heart', 'stomach', 'kidneys', 'bladder'],
-    next: () => ({ text: 'Run the clock at 10 min/s and stay awake. Watch the gap between how awake you feel and how you perform.', press: 10 }),
+    next({ b, s }) {
+      if (s.coffees === 0 && b.t - s.startT >= 2 * 60) return { text: 'The brain is going dark. Press Coffee and see what it can and cannot fix.', press: 'coffee' };
+      if (s.coffees === 0) return { text: 'Run the clock at 10 min/s and stay awake. Watch both scores fall.', press: 10 };
+      return { text: 'Keep the clock at 10 min/s. Coffee lifts Feels awake more than Actually performing.', press: 10 };
+    },
     noRoutine: true,
     // A body that woke at 07:00.
     start: () => ({ ...newBody(22, 0.6), awakeMin: 15 * 60 }),

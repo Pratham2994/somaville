@@ -39,9 +39,9 @@ export function createShell(): {
 } {
   const right = BODY_OUTLINE.map(([x, y]) => new THREE.Vector3(x, y, 0));
   const left = BODY_OUTLINE.slice(1, -1).reverse().map(([x, y]) => new THREE.Vector3(-x, y, 0));
-  let outline = new THREE.CatmullRomCurve3([...right, ...left], true, 'centripetal').getSpacedPoints(280).slice(0, -1);
+  let outline = new THREE.CatmullRomCurve3([...right, ...left], true, 'centripetal').getSpacedPoints(560).slice(0, -1);
   // The spline still turns sharply at the sparse control points. Averaging neighbours rounds the head, hands and feet.
-  for (let pass = 0; pass < 5; pass++) {
+  for (let pass = 0; pass < 20; pass++) {
     outline = outline.map((p, i) => p.clone().multiplyScalar(2).add(outline.at(i - 1)!).add(outline[(i + 1) % outline.length]).divideScalar(4));
   }
 
@@ -55,7 +55,7 @@ export function createShell(): {
   });
   geo.translate(0, 0, BEVEL - DEPTH / 2);
 
-  const glass = glassMaterial(PALETTE.tint.skin, { rim: 0.3, base: 0.03, power: 1.7 });
+  const glass = glassMaterial(PALETTE.tint.skin, { rim: 0.22, base: 0.02, power: 1.7 });
   // Added light only, so the glass never dims the organs behind it.
   glass.blending = THREE.AdditiveBlending;
   const body = new THREE.Mesh(smoothWalls(geo), glass);
@@ -68,7 +68,7 @@ export function createShell(): {
     line.position.z = depth;
     return line;
   };
-  const front = contour(z, 0.9);
+  const front = contour(z, 0.5);
   const back = contour(-z, 0.35);
 
   const group = new THREE.Group();

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Vitals } from '../sim/vitals.ts';
 import type { LabelAnchor, OrganFactory, OrganView, World } from './api.ts';
+import { createGulp } from './gulp.ts';
 import { ORGAN_IDS, SPOTS, type OrganId } from './layout.ts';
 import { tickRhythm } from './rhythm.ts';
 import { createShell } from './shell.ts';
@@ -13,6 +14,7 @@ const bloodFiles = import.meta.glob<{ createBlood?: () => Blood }>('./blood.ts',
 
 const DRAG_PX = 5;
 const CLOSEST = 7;
+const FOLLOW_DISTANCE = 17;
 // A tower behind thin glass wins the click over the glass, so the heart stays clickable through a lung.
 const GLASS_PENALTY = 1;
 const SLOW_FRAME = 0.03;
@@ -41,6 +43,10 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   const blood = bloodFiles['./blood.ts']?.createBlood?.();
   if (blood) scene.add(blood.group);
 
+  const gulp = createGulp();
+  scene.add(gulp.points);
+  let following = false;
+
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
   const hits: THREE.Intersection[] = [];
@@ -65,10 +71,18 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   }
 
   const pickCallbacks: ((id: OrganId | null) => void)[] = [];
+  let onHover: (id: OrganId | null) => void = () => {};
   const down = { x: 0, y: 0, moved: true };
   const hover = { x: 0, y: 0, stale: false };
 
+  // Without a new goal the stage would keep pulling the view back to the mouthful.
+  function letGo() {
+    if (following) stage.focus(stage.controls.target, stage.controls.getDistance());
+    following = false;
+  }
+  canvas.addEventListener('wheel', letGo, { passive: true });
   canvas.addEventListener('pointerdown', (e) => {
+    letGo();
     down.x = e.clientX;
     down.y = e.clientY;
     // A second finger is a pinch, so the whole gesture stops counting as a click.
@@ -80,7 +94,10 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     hover.y = e.clientY;
     hover.stale = e.pointerType === 'mouse' && e.buttons === 0;
   });
-  canvas.addEventListener('pointerleave', () => (hover.stale = false));
+  canvas.addEventListener('pointerleave', () => {
+    hover.stale = false;
+    onHover(null);
+  });
   canvas.addEventListener('pointerup', (e) => {
     if (down.moved || !e.isPrimary) return;
     const id = pick(e.clientX, e.clientY);
@@ -91,6 +108,7 @@ export function createWorld(canvas: HTMLCanvasElement): World {
   const target = new THREE.Vector3();
 
   function select(id: OrganId | null) {
+    following = false;
     if (selected) views.get(selected)?.setSelected?.(false);
     selected = id;
     if (id) views.get(id)?.setSelected?.(true);
@@ -137,12 +155,28 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       blood?.update(v, stage.time, dt);
       if (hover.stale) {
         hover.stale = false;
-        canvas.style.cursor = pick(hover.x, hover.y) ? 'pointer' : '';
+        const over = pick(hover.x, hover.y);
+        canvas.style.cursor = over ? 'pointer' : '';
+        onHover(over);
+      }
+      const travelling = gulp.update(dt);
+      if (following && travelling) stage.focus(gulp.head, FOLLOW_DISTANCE);
+      else if (following) {
+        following = false;
+        stage.resetView();
       }
       guardFrameRate(dt);
       stage.render(dt);
     },
     select,
+    swallow(kind, follow) {
+      gulp.start(kind);
+      if (following) stage.resetView();
+      following = follow;
+    },
+    onHover(cb) {
+      onHover = cb;
+    },
     onPick(cb) {
       pickCallbacks.push(cb);
     },
@@ -157,7 +191,15 @@ export function createWorld(canvas: HTMLCanvasElement): World {
       }
       return anchors;
     },
-    resetView: () => stage.resetView(),
+    resetView() {
+      following = false;
+      stage.resetView();
+    },
+    reset() {
+      gulp.stop();
+      following = false;
+      stage.resetView();
+    },
     resize,
   };
 }

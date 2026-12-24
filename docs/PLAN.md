@@ -33,11 +33,12 @@ The model steps in minutes of body time. The screen runs at real time; the playe
 
 | Part | What it does | Status |
 |---|---|---|
-| Body model | Caffeine, sleep pressure, glucose and insulin, digestion, heart and blood flow, lungs, temperature, kidneys and bladder, flu and vaccine | done, 14 tests |
+| Body model | Caffeine, sleep pressure, glucose and insulin, digestion, heart and blood flow, lungs, temperature, kidneys and bladder, flu and vaccine | done, 15 tests |
 | Stage | Renderer, bloom, orbit camera, sky and floor | done |
 | Districts | Brain, lungs, heart, liver, stomach, pancreas, gut, colon, kidneys, bladder, muscle, marrow and frame, immune | done |
 | Blood network | Vessels to every organ, flow shared by real organ blood share, caffeine motes | done |
 | Glass body and assembly | Shell, picking, focus camera, label anchors | done |
+| Mouthful | Coffee, water and meals are seen going down; the first coffee is followed by the camera to the brain | done |
 | UI and missions | HUD, inspector, labels, six missions, reports, step-by-step reveal, change flashes, phone layout | done |
 | Sound | Quiet heartbeat | done, unchecked by ear |
 | Hosting | GitHub Pages | todo |
@@ -55,6 +56,8 @@ The model steps in minutes of body time. The screen runs at real time; the playe
 | 2026-12-24 | "Feels awake" and "Actually performing" are shown as two bars | It is the clearest honest way to show that caffeine hides tiredness. Both are game formulas. |
 | 2026-12-24 | Mission 1 starts with tiredness at 0.45 (a short night) | One 5-hour night gives about 0.2 in the model; 0.45 makes the gap between feeling awake and performing visible. A game choice. |
 | 2026-12-24 | Brain blood flow is held at 750 mL/min and the other organs share the rest | The textbook table says brain supply does not change in exercise. |
+| 2026-12-24 | Free play starts with 5 labels, the rest show on hover or with the Labels button | 14 labels made it look like an anatomy chart. |
+| 2026-12-24 | Resting districts glow less (bloom 0.5 from afar) | Brightness should mean that a district reacts. |
 | 2026-12-24 | The alcohol comparison shows only between 17 and 24 hours awake | Those are the two published points. |
 | 2026-12-24 | The "brain uses 20 percent of energy" claim is not used | Its evidence is challenged (Herculano-Houzel 2012). |
 | 2026-12-24 | Heart output per day is derived from cardiac output (about 7,500 L), not the 14,000 L in one textbook page | The textbook figure does not match its own cardiac output. |
@@ -66,4 +69,5 @@ The model steps in minutes of body time. The screen runs at real time; the playe
 - Glucose: one tuned loop. Peaks (about 130 mg/dL, 35 to 85 min) sit inside the published ranges, not fitted to a person.
 - Flu: a viral dose and eclipse rate chosen for the right clock. Vaccine strength is higher than real life to show the idea.
 - Blood flow: shares from a textbook table for a young healthy person, interpolated by exercise level.
+- The coffee mouthful takes 8 seconds to reach the brain. In a real body it takes many minutes. The way is real: stomach, gut, portal vein, liver, right heart, lungs, left heart, neck artery. A game choice, so the player sees cause and effect.
 - Everything visual (towers, windows, cargo) is a metaphor and not to scale.

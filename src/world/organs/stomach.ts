@@ -170,7 +170,7 @@ export const create: OrganFactory = () => {
   const mucus = new THREE.Mesh(vessel(path, 60, (t) => radius(t) * 0.97, 28), mucusMat);
   mucus.renderOrder = 3;
 
-  const gullet = new THREE.QuadraticBezierCurve3(v3(-0.75, 1.55, -0.45), v3(-0.65, 0.95, -0.2), v3(-0.1, 0.62, 0));
+  const gullet = new THREE.QuadraticBezierCurve3(v3(-0.75, 1.55, -0.45), v3(-0.65, 0.95, -0.2), v3(0.12, 0.5, 0));
   const pipes = solid([
     paint(new THREE.TubeGeometry(gullet, 16, 0.07, 8), 0x8d7a35),
     ...[0.15, 0.4, 0.65, 0.88].map((t) => {

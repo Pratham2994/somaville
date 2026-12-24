@@ -10,6 +10,8 @@ export interface Bounds {
   top: number;
   bottom: number;
   gap: number;
+  // No room for a left column, so every label goes to the right.
+  oneSide: boolean;
 }
 
 const MIN_GAP = 30;
@@ -37,7 +39,8 @@ export function createLabels(root: HTMLElement, onPick: (id: OrganId) => void) {
   });
   type Label = (typeof labels)[number];
   const byId = new Map(labels.map((l) => [l.id, l]));
-  const sides = [labels.filter((l) => l.side === 'left'), labels.filter((l) => l.side === 'right')];
+  let sides: Label[][] = [];
+  let oneSide: boolean | undefined;
 
   // Push labels down until none overlap, then back up from the bottom edge.
   function spread(list: Label[], top: number, bottom: number, gap: number) {
@@ -64,6 +67,7 @@ export function createLabels(root: HTMLElement, onPick: (id: OrganId) => void) {
     },
     select(id: OrganId | null) {
       root.classList.toggle('has-selection', id !== null);
+      root.classList.toggle('spotlight', id !== null && id !== 'skin');
       for (const l of labels) {
         l.button.classList.toggle('selected', l.id === id);
         l.group.classList.toggle('selected', l.id === id);
@@ -71,10 +75,15 @@ export function createLabels(root: HTMLElement, onPick: (id: OrganId) => void) {
     },
     update(anchors: LabelAnchor[], area: Bounds, dt: number) {
       if (root.classList.contains('off')) return;
+      if (oneSide !== area.oneSide) {
+        oneSide = area.oneSide;
+        for (const l of labels) l.side = oneSide ? 'right' : SPOTS[l.id].side;
+        sides = [labels.filter((l) => l.side === 'left'), labels.filter((l) => l.side === 'right')];
+      }
       const top = area.top + area.gap / 2;
       const bottom = area.bottom - area.gap / 2;
       const gap = Math.min(area.gap, (bottom - top) / Math.max(1, ...sides.map((side) => side.filter((l) => l.wanted).length - 1)));
-      const fits = gap >= MIN_GAP;
+      const fits = gap >= MIN_GAP && area.right > area.left;
       for (const a of anchors) {
         const l = byId.get(a.id)!;
         l.ax = a.x;

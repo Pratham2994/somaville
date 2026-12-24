@@ -1,14 +1,14 @@
 #labels {
   position: fixed;
   top: var(--stage-top, 0);
-  left: 0;
-  width: 100%;
+  left: var(--stage-left, 0);
+  width: var(--stage-width, 100%);
   height: var(--stage-height, 100dvh);
   overflow: hidden;
   pointer-events: none;
 }
 
-#labels.off {
+#labels.off > * {
   display: none;
 }
 

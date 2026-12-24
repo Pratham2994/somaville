@@ -22,11 +22,19 @@ export interface LabelAnchor {
   visible: boolean;
 }
 
+export type Swallow = 'coffee' | 'water' | 'meal';
+
 export interface World {
   update(v: Vitals, dt: number): void;
   select(id: OrganId | null): void;
+  // Shows a mouthful going down. With follow, the camera goes with it until the player touches the view.
+  swallow(kind: Swallow, follow: boolean): void;
   onPick(cb: (id: OrganId | null) => void): void;
+  // The district under the mouse, or null.
+  onHover(cb: (id: OrganId | null) => void): void;
   labelAnchors(): LabelAnchor[];
   resetView(): void;
+  // For a fresh body: the home view, and nothing left on its way down.
+  reset(): void;
   resize(): void;
 }

@@ -16,7 +16,7 @@ import { tickRhythm } from './world/rhythm.ts';
 
 const HOUR_SPEED = 60;
 const DAY_SPEED = 1440;
-const PHONE_LABELS: OrganId[] = ['brain', 'heart', 'lungs', 'stomach', 'liver'];
+const FEW_LABELS: OrganId[] = ['brain', 'heart', 'lungs', 'stomach', 'liver'];
 const CHANGE_HOLD_MS = 5000;
 // An open drawer always leaves this much height for the body.
 const PHONE_BODY_PX = 230;
@@ -27,6 +27,8 @@ const CHUNK_MIN = 5;
 const canvas = get<HTMLCanvasElement>(document, '#city');
 const ui = get(document, '#ui');
 const phone = matchMedia('(max-width: 899px)');
+const sideways = matchMedia('(max-width: 899px) and (max-height: 500px) and (orientation: landscape)');
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
 let body = sim.newBody(7, 0.1);
 let v = vitals(body);
@@ -40,7 +42,8 @@ let selected: OrganId | null = null;
 let autoLife = true;
 // Which vitals and actions are on screen. null means all, as in Free play.
 let shown: { vitals: Set<VitalId>; actions: Set<Action> } | null = null;
-let labelMode: 'few' | 'all' | 'off' = 'all';
+let labelMode: 'few' | 'all' | 'off' = 'few';
+let hovered: OrganId | null = null;
 // After an action, a twin body lives on without it, so the panel shows only what the action changed.
 let watch: (Change & { twin: sim.Body; end: number; heldAt: number | null }) | null = null;
 const finished = new Set<string>();
@@ -58,7 +61,7 @@ const toolbar = createToolbar(
   header,
   {
     labels: () => {
-      labelMode = labelMode === 'few' ? 'all' : labelMode === 'all' ? 'off' : mission ? 'few' : 'all';
+      labelMode = labelMode === 'few' ? 'all' : labelMode === 'all' ? 'off' : 'few';
       showLabels();
     },
     sound: () => (sound.toggle(), sound.on),
@@ -98,6 +101,8 @@ for (const t of tabs) {
 const flatWorld: World = {
   update: (now, dt) => tickRhythm(now.hr, now.rr, dt),
   select() {},
+  swallow() {},
+  onHover() {},
   onPick: (cb) => canvas.addEventListener('click', () => cb(null)),
   labelAnchors: () =>
     ORGAN_IDS.map((id) => {
@@ -106,6 +111,7 @@ const flatWorld: World = {
       return { id, x: canvas.clientWidth / 2 + x * unit, y: canvas.clientHeight / 2 - y * unit, visible: true };
     }),
   resetView() {},
+  reset() {},
   resize() {},
 };
 let world = flatWorld;
@@ -117,6 +123,11 @@ async function loadWorld() {
     const { createWorld } = await import('./world/index.ts');
     world = createWorld(canvas);
     world.onPick(select);
+    world.onHover((id) => {
+      if (id === hovered) return;
+      hovered = id;
+      showLabels();
+    });
     if (selected) world.select(selected);
   } catch (error) {
     console.error(error);
@@ -125,10 +136,12 @@ async function loadWorld() {
 }
 
 function showLabels() {
-  let ids: readonly OrganId[] = labelMode === 'off' ? [] : labelMode === 'few' && mission ? mission.labels : ORGAN_IDS;
-  if (phone.matches && ids.length > 5) ids = PHONE_LABELS;
+  let ids: readonly OrganId[] = labelMode === 'off' ? [] : labelMode === 'few' ? (mission?.labels ?? FEW_LABELS) : ORGAN_IDS;
+  if (phone.matches && ids.length > 5) ids = FEW_LABELS;
   toolbar.setLabels(ids.length === ORGAN_IDS.length ? 'all' : ids.length ? String(ids.length) : 'off');
   if (ids.length && selected && !ids.includes(selected)) ids = [...(phone.matches ? ids.slice(0, 4) : ids), selected];
+  // The glass is under the mouse almost everywhere, so it does not count as a hover.
+  if (ids.length && hovered && hovered !== 'skin' && !ids.includes(hovered)) ids = [...ids, hovered];
   labels.show(ids);
 }
 phone.addEventListener('change', showLabels);
@@ -165,7 +178,8 @@ function startMission(m: Mission | null) {
     actions: new Set(upTo.flatMap((x) => x.adds.actions)),
   };
   reveal();
-  labelMode = m ? 'few' : 'all';
+  world.reset();
+  labelMode = 'few';
   showLabels();
   clock.setAuto(m ? null : autoLife);
   card.show(m);
@@ -205,16 +219,24 @@ function act(id: Exclude<Action, 'meal'>) {
       watchChange(45);
       sim.drinkCoffee(body);
       stats.coffees++;
+      // The first cup of the first mission gets the camera. Later cups must not take it away from the player.
+      const follow = mission?.id === 'coffee' && stats.coffees === 1;
+      if (follow) {
+        select(null);
+        setDrawer(undefined);
+      }
+      world.swallow('coffee', follow && !calm.matches);
       stats.firstCoffeeT ??= body.t;
       toast(
         stats.coffees === 4
           ? 'Four cups is about 380 mg. In one study, 400 mg taken 6 hours before bed cut sleep by more than an hour.'
-          : 'Watch Caffeine in blood climb for about 40 minutes, and Feels awake rise with it. Tiredness built up does not fall.',
+          : 'Follow the gold to the brain. There caffeine takes the places where tiredness would dock. Tiredness built up does not fall.',
       );
       break;
     case 'water':
       watchChange(45);
       sim.drinkWater(body);
+      world.swallow('water', false);
       toast('Watch Bladder. Water leaves the stomach fast, and the kidneys send on what you do not need.');
       break;
     case 'run':
@@ -238,6 +260,7 @@ function act(id: Exclude<Action, 'meal'>) {
       watchChange(1);
       sim.useRestroom(body);
       warned.delete('bladder');
+      toast.clear();
       toast('Empty. The kidneys start to fill it again at once, about 1 mL a minute at rest.');
       break;
     case 'flu':
@@ -263,6 +286,7 @@ function eat(id: sim.MealId) {
   if (speed === 0) setSpeed(resumeSpeed);
   watchChange(50);
   sim.eat(body, id);
+  world.swallow('meal', false);
   if (stats.mealT === null || (mission?.id === 'sugar' && stats.meal !== 'quick')) {
     stats.mealT = body.t;
     stats.meal = id;
@@ -377,22 +401,33 @@ function fitCanvas() {
     ui.style.setProperty('--drawer', `${dock.getBoundingClientRect().top - top - PHONE_BODY_PX}px`);
   }
   const height = Math.round(open.getBoundingClientRect().top) - top;
-  const box = phone.matches ? `--stage-top: ${top}px; --stage-height: ${height}px` : '';
+  let box = phone.matches ? `--stage-top: ${top}px; --stage-height: ${height}px` : '';
+  if (sideways.matches) {
+    const from = ui.dataset.drawer && !selected ? left.getBoundingClientRect().right : 0;
+    box = `--stage-left: ${from}px; --stage-width: ${innerWidth / 2 - from}px; --stage-height: ${innerHeight}px`;
+  }
   if (box === stageBox) return;
   stageBox = box;
   document.body.style.cssText = box;
 }
 
-let area: Bounds = { left: 0, right: 0, top: 0, bottom: 0, gap: 36 };
+let area: Bounds = { left: 0, right: 0, top: 0, bottom: 0, gap: 36, oneSide: false };
 function labelArea(): Bounds {
   const w = innerWidth;
-  if (phone.matches) return { left: 106, right: w - 106, top: 0, bottom: canvas.clientHeight, gap: 44 };
+  if (phone.matches) return { left: 106, right: canvas.clientWidth - 106, top: 0, bottom: canvas.clientHeight, gap: 44, oneSide: false };
   const reach = canvas.clientHeight * 0.25 + 36;
-  const labelWidth = 200;
+  const labelWidth = 212;
   const rightEdge = selected ? w - 372 : w - 16;
+  const panelEdge = left.getBoundingClientRect().right;
+  const column = panelEdge + labelWidth;
+  // The arms reach about 0.22 of the height to each side.
+  const oneSide = column > w / 2 - canvas.clientHeight * 0.22;
+  const right = Math.min(w / 2 + reach, rightEdge - labelWidth);
+  // Next to an open inspector the column would land on the body. Equal edges hide it.
   return {
-    left: Math.max(w / 2 - reach, left.getBoundingClientRect().right + labelWidth),
-    right: Math.min(w / 2 + reach, rightEdge - labelWidth),
+    oneSide,
+    left: !oneSide ? Math.max(w / 2 - reach, column) : right < w / 2 ? right : panelEdge,
+    right,
     top: 64,
     bottom: dock.getBoundingClientRect().top,
     gap: 36,
