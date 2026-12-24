@@ -1,6 +1,26 @@
 import * as THREE from 'three';
+import type { Figure } from './figure.ts';
+import { road } from './grains.ts';
+import { onlyInside, uniforms as figureUniforms } from './shaders.ts';
+
+// The studio key light, in body space. Shaders turn it into view space themselves.
+const KEY = 'normalize((viewMatrix * vec4(-0.5, 0.7, 0.6, 0.0)).xyz)';
+
+// Drops and trickles sit on the skin, so they must disappear over a cut.
+function onlySkin(mat: THREE.Material) {
+  mat.transparent = true;
+  mat.depthWrite = false;
+  mat.stencilWrite = true;
+  mat.stencilRef = 0;
+  mat.stencilFunc = THREE.NotEqualStencilFunc;
+}
+
+// The same scatter every time, so time can run backwards.
+const chance = (i: number, k: number) => Math.abs(Math.sin(i * 12.9898 + k * 78.233) * 43758.5453) % 1;
+const cycle = (x: number) => x - Math.floor(x);
 
 // Liquid that stands in an organ: the organ's own shape, a little smaller, cut off at the water line.
+// You look through it, so it is drawn twice: the far wall first, then the near wall over it.
 export function createPool(organ: THREE.BufferGeometry, inset: number) {
   organ.computeBoundingBox();
   const { min, max } = organ.boundingBox!;
@@ -11,11 +31,12 @@ export function createPool(organ: THREE.BufferGeometry, inset: number) {
     uTime: { value: 0 },
     uInset: { value: inset },
   };
-  const mesh = new THREE.Mesh(
-    organ,
+  const wall = (front: boolean) =>
     new THREE.ShaderMaterial({
-      side: THREE.DoubleSide,
       uniforms,
+      transparent: true,
+      depthWrite: false,
+      side: front ? THREE.FrontSide : THREE.BackSide,
       vertexShader: /* glsl */ `
         uniform float uInset;
         varying vec3 vAt;
@@ -37,25 +58,47 @@ export function createPool(organ: THREE.BufferGeometry, inset: number) {
         varying vec3 vN;
         varying vec3 vEye;
         void main() {
-          float line = uLevel + dot(vAt.xz, uTilt) + 0.008 * sin(vAt.x * 16.0 + uTime * 5.0) + 0.006 * sin(vAt.z * 21.0 - uTime * 4.0);
+          float ax = vAt.x * 16.0 + uTime * 4.5;
+          float az = vAt.z * 21.0 - uTime * 3.6;
+          float line = uLevel + dot(vAt.xz, uTilt) + 0.008 * sin(ax) + 0.006 * sin(az);
           float below = line - vAt.y;
           if (below < 0.0) discard;
-          vec3 n = normalize(vN);
+
           vec3 e = normalize(vEye);
-          vec3 col;
-          // The far wall seen from above stands in for the flat surface.
-          if (!gl_FrontFacing) col = uColor * 1.25 + 0.1;
-          else {
-            float light = 0.62 + 0.38 * max(dot(n, normalize(vec3(-0.5, 0.7, 0.6))), 0.0);
-            float shine = pow(max(dot(reflect(-e, n), normalize(vec3(-0.5, 0.7, 0.6))), 0.0), 40.0);
-            col = uColor * light + 0.55 * shine;
-            col = mix(uColor * 1.35 + 0.16, col, smoothstep(0.0, 0.035, below));
+          vec3 key = ${KEY};
+          // Light that has come far through the drink loses more of itself, so the top is thin and bright and the bottom is deep.
+          // The drink keeps its own colour: white mixed in would only turn it grey.
+          float far = 1.0 - exp(-below * 3.4);
+          vec3 col = uColor * mix(1.85, 0.62, far);
+          float alpha = mix(0.42, 0.97, far);
+
+          if (gl_FrontFacing) {
+            col *= 0.86 + 0.30 * max(dot(normalize(vN), key), 0.0);
+          } else {
+            // The far wall is seen through the surface, which is tilted by the slosh and dented by the ripples.
+            // From level with the drink you see no surface at all, so the shimmer comes only as you look down on it.
+            vec3 up = normalize((viewMatrix * vec4(-(0.128 * cos(ax) + uTilt.x), 1.0, -(0.126 * cos(az) + uTilt.y), 0.0)).xyz);
+            float look = dot(e, up);
+            float sheen = smoothstep(0.02, 0.45, look);
+            col = mix(col, vec3(0.90, 0.95, 1.0), 0.3 * sheen * pow(1.0 - look, 3.0));
+            col += sheen * 0.7 * pow(max(dot(reflect(-e, up), key), 0.0), 70.0);
+            alpha = mix(alpha, 1.0, 0.5);
           }
-          gl_FragColor = vec4(col, 1.0);
+          // The first finger of the drink is where the light gets in.
+          col += uColor * 0.7 * (1.0 - smoothstep(0.0, 0.09, below));
+          // Water climbs the wall it stands in, and that line catches the light.
+          float edge = 1.0 - smoothstep(0.0, 0.024, below);
+          col = mix(col, mix(uColor * 2.4, vec3(1.0), 0.25), edge * 0.85);
+          gl_FragColor = vec4(col, max(alpha, edge));
           #include <colorspace_fragment>
         }`,
-    }),
-  );
+    });
+
+  const mesh = new THREE.Mesh(organ, wall(false));
+  const near = new THREE.Mesh(organ, wall(true));
+  mesh.renderOrder = 1;
+  near.renderOrder = 2;
+  mesh.add(near);
   mesh.visible = false;
   let level = 0;
   let slosh = 0;
@@ -63,6 +106,8 @@ export function createPool(organ: THREE.BufferGeometry, inset: number) {
   return {
     mesh,
     color: uniforms.uColor.value,
+    // The height of the water line, in body units.
+    level: () => uniforms.uLevel.value,
     splash(force: number) {
       speed += force;
     },
@@ -79,57 +124,130 @@ export function createPool(organ: THREE.BufferGeometry, inset: number) {
   };
 }
 
+// Where the drink lands: a heap of drink with a crown of drops that jump and fall back.
+// It always turns to face you, because the player looks at the pool from the side, where a flat ring would be one thin line.
+function createSplash(color: THREE.Color, uTime: { value: number }) {
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.1, 0.78).translate(0, 0.31, 0),
+    new THREE.ShaderMaterial({
+      uniforms: { uColor: { value: color }, uTime },
+      // Like the pool it breaks on: no stencil, so the skin in front of it hides it by depth alone.
+      transparent: true,
+      depthWrite: false,
+      depthTest: true,
+      vertexShader: /* glsl */ `
+        varying vec2 vAt;
+        void main() {
+          // The plane is pushed up so that its own origin, and so vAt zero, stands on the water line.
+          vAt = position.xy;
+          gl_Position = projectionMatrix * (modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0) + vec4(position.x, position.y, 0.0, 0.0));
+        }`,
+      fragmentShader: /* glsl */ `
+        uniform vec3 uColor;
+        uniform float uTime;
+        varying vec2 vAt;
+        float blob(vec2 d, float r) { return smoothstep(r, 0.0, length(d)); }
+        void main() {
+          // The heap of drink standing where the stream digs in.
+          float a = blob(vAt * vec2(1.0, 1.5), 0.22);
+          // The wave it pushes out over the water. That wave is seen almost edge on, so it is a flat lens.
+          a = max(a, blob(vAt * vec2(0.52, 3.4), 0.24) * 0.8);
+          // Drops that leap off it and fall back.
+          for (int k = 0; k < 8; k++) {
+            float f = float(k);
+            // The phases are scattered, not stepped, or the drops line up as one streak.
+            float hop = fract(uTime * 1.6 + f * 0.37);
+            vec2 d = vAt - vec2((f - 3.5) * 0.058 * (0.5 + 1.8 * hop), 0.07 + 1.4 * hop * (1.0 - hop));
+            a += blob(d, 0.06 - 0.024 * hop) * (1.0 - hop);
+          }
+          gl_FragColor = vec4(mix(uColor * 2.6, vec3(1.0), 0.62), min(a, 1.0));
+          #include <colorspace_fragment>
+        }`,
+    }),
+  );
+  // Over the stream, so the drink is seen to break on the pool.
+  mesh.renderOrder = 10;
+  mesh.visible = false;
+  return mesh;
+}
+
 // Liquid that runs along a path, with a front and an end of its own.
-// hidden is a stretch, from one height down to another, where the liquid is behind skin.
-export function createStream(path: THREE.Curve<THREE.Vector3>, radius: number, seconds: number, hidden: [number, number] = [0, 0]) {
+// surface tells it where the pool it falls into stands, so it stops at the water line instead of running on under it.
+export function createStream(path: THREE.Curve<THREE.Vector3>, radius: number, seconds: number, surface?: () => number) {
   const uniforms = {
     uColor: { value: new THREE.Color() },
     uFront: { value: 0 },
     uEnd: { value: 0 },
     uTime: { value: 0 },
     uDrops: { value: 0 },
+    uLine: { value: -1e3 },
   };
-  const mesh = new THREE.Mesh(
-    new THREE.TubeGeometry(path, 90, radius, 10),
+  const geometry = new THREE.TubeGeometry(path, 90, radius, 10);
+  // Twice: once solid, where nothing stands in front of it, and once faint, so you can still follow it behind an organ.
+  const look = (fade: number) =>
     new THREE.ShaderMaterial({
-      uniforms,
+      uniforms: { ...uniforms, uFade: { value: fade } },
       transparent: true,
-      depthTest: false,
+      depthWrite: false,
       vertexShader: /* glsl */ `
         uniform float uTime;
         uniform float uFront;
         uniform float uEnd;
         uniform float uDrops;
-        varying float vAlong;
         varying vec3 vN;
-        varying float vBody;
-        varying float vHigh;
+        varying float vFat;
+        varying float vY;
         void main() {
-          vHigh = position.z > 1.8 ? 99.0 : position.y;
-          vAlong = uv.x;
-          float wave = 0.82 + 0.18 * sin(uv.x * 46.0 - uTime * 15.0) * sin(uv.x * 19.0 - uTime * 9.0);
-          float drops = smoothstep(0.1, 0.7, sin(uv.x * 40.0 - uTime * 6.0));
-          float ends = smoothstep(0.0, 0.035, uFront - uv.x) * smoothstep(0.0, 0.035, uv.x - uEnd);
-          vBody = mix(wave, drops, uDrops) * ends;
+          vY = position.y;
+          float wave = 0.72 + 0.28 * sin(uv.x * 24.0 - uTime * 11.0) * sin(uv.x * 9.0 - uTime * 5.0);
+          // Drops that slide down a thin pipe, for the ureters.
+          float ride = fract(uv.x * 3.0 - uTime * 0.4);
+          float bead = 0.26 + 0.74 * exp(-pow((ride - 0.5) / 0.13, 2.0));
+          // Both ends taper to a round nose: a square cut reads as a pipe, not a drink.
+          float nose = sqrt(clamp((uFront - uv.x) / 0.03, 0.0, 1.0)) * sqrt(clamp((uv.x - uEnd) / 0.03, 0.0, 1.0));
+          vFat = mix(wave, bead, uDrops) * nose;
           vN = normalize(normalMatrix * normal);
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position - normal * ${radius.toFixed(4)} * (1.0 - vBody), 1.0);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position - normal * ${radius.toFixed(4)} * (1.0 - vFat), 1.0);
         }`,
       fragmentShader: /* glsl */ `
         uniform vec3 uColor;
-        varying float vAlong;
+        uniform float uLine;
+        uniform float uFade;
         varying vec3 vN;
-        varying float vBody;
-        varying float vHigh;
+        varying float vFat;
+        varying float vY;
         void main() {
-          if (vBody < 0.06 || (vHigh < ${hidden[0].toFixed(2)} && vHigh > ${hidden[1].toFixed(2)})) discard;
-          float light = 0.7 + 0.3 * vN.y + 0.35 * pow(max(dot(normalize(vN), normalize(vec3(-0.5, 0.5, 0.8))), 0.0), 18.0);
-          gl_FragColor = vec4(uColor * light, 1.0);
+          if (vFat < 0.02) discard;
+          // The drink ends in the pool, not under it.
+          float under = uLine - vY;
+          if (under > 0.03) discard;
+          vec3 n = normalize(vN);
+          float light = 0.68 + 0.3 * n.y + 0.4 * pow(max(dot(n, ${KEY}), 0.0), 20.0);
+          gl_FragColor = vec4(uColor * light, uFade * smoothstep(0.03, -0.01, under));
           #include <colorspace_fragment>
         }`,
-    }),
-  );
+    });
+
+  const mesh = new THREE.Mesh(geometry, look(1));
   mesh.renderOrder = 9;
+  const trace = new THREE.Mesh(geometry, look(0.42));
+  onlyInside(trace.material);
+  trace.renderOrder = 8;
+  mesh.add(trace);
   mesh.visible = false;
+
+  const splash = createSplash(uniforms.uColor.value, uniforms.uTime);
+  mesh.add(splash);
+  // Where the drink lands: where the path meets the water line, or the end of the path when the pool stands lower.
+  const steps = path.getSpacedPoints(60);
+  const lands = (line: number) => {
+    const i = steps.findIndex((p) => p.y <= line);
+    if (i === 0) return null;
+    const p = i < 0 ? steps[steps.length - 1] : steps[i];
+    splash.position.set(p.x, i < 0 ? p.y : line, p.z);
+    return i < 0 ? 1 : i / (steps.length - 1);
+  };
+
   let front = 2;
   let end = 2;
   let on = false;
@@ -159,6 +277,143 @@ export function createStream(path: THREE.Curve<THREE.Vector3>, radius: number, s
       uniforms.uEnd.value = on && !uniforms.uDrops.value ? -0.05 : end;
       uniforms.uTime.value = now;
       mesh.visible = end < front;
+      // With no pool to fall into, nothing stops the stream. app.ts may also still pass the old height band.
+      const line = typeof surface === 'function' ? surface() : -1e3;
+      uniforms.uLine.value = line;
+      const at = lands(line);
+      splash.visible = at !== null && on && front > at && !uniforms.uDrops.value;
+    },
+  };
+}
+
+// Drops of sweat on the skin: they swell, run down and dry up. wet is 0 to 1.
+export function createSweat(figure: Figure) {
+  const spots = figure.sweatSpots;
+  const count = Math.min(34, spots.length);
+  // Clear water, not a pearl: you see the skin through the middle, and the light gathers round the edge.
+  const mesh = new THREE.InstancedMesh(
+    new THREE.SphereGeometry(0.03, 10, 7),
+    new THREE.ShaderMaterial({
+      vertexShader: /* glsl */ `
+        varying vec3 vN;
+        varying vec3 vEye;
+        void main() {
+          vec4 mv = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+          vN = normalize(normalMatrix * normal);
+          vEye = -mv.xyz;
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: /* glsl */ `
+        varying vec3 vN;
+        varying vec3 vEye;
+        void main() {
+          vec3 n = normalize(vN);
+          float rim = pow(1.0 - max(dot(n, normalize(vEye)), 0.0), 2.6);
+          float key = pow(max(dot(n, ${KEY}), 0.0), 60.0);
+          gl_FragColor = vec4(vec3(0.80, 0.85, 0.90) * (0.34 + 0.90 * rim) + key * 1.4, 0.17 + 0.48 * rim + 0.7 * key);
+          #include <colorspace_fragment>
+        }`,
+    }),
+    count,
+  );
+  onlySkin(mesh.material);
+  mesh.renderOrder = 5;
+  mesh.frustumCulled = false;
+  figure.group.add(mesh);
+
+  // One spot each, spread over the forehead, the temples and the chest.
+  const drops = Array.from({ length: count }, (_, i) => {
+    const at = spots[Math.floor((i * spots.length) / count)];
+    // Push it clear of the skin, away from the middle of the body.
+    const out = new THREE.Vector3(at.x, 0, at.z - 0.55).normalize().multiplyScalar(0.022);
+    return { at, out, period: 3.6 + 3.4 * chance(i, 1), phase: chance(i, 2), size: 0.7 + 0.7 * chance(i, 3) };
+  });
+  const put = new THREE.Vector3();
+  const m = new THREE.Matrix4();
+  const scale = new THREE.Vector3();
+  const still = new THREE.Quaternion();
+  return {
+    update(wet: number, now: number, _dt: number) {
+      mesh.visible = wet > 0.02;
+      if (!mesh.visible) return;
+      drops.forEach((d, i) => {
+        const life = cycle(now / d.period + d.phase);
+        const grown = Math.min(1, life / 0.12) * (1 - THREE.MathUtils.smoothstep(life, 0.76, 1));
+        const run = Math.max(0, life - 0.3) ** 2 * 1.3;
+        const size = i < wet * count ? d.size * grown : 0;
+        put.copy(d.at).add(d.out);
+        put.y -= run;
+        // A drop that runs leaves its round shape behind.
+        scale.set(size, size * (1 + 2.2 * Math.min(0.5, run)), size * 0.55);
+        mesh.setMatrixAt(i, m.compose(figure.posed(put), still, scale));
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+    },
+  };
+}
+
+// A thin trickle down the inside of a thigh, when he waits too long.
+export function createSpill(figure: Figure) {
+  // Down the inside of his left thigh, a finger clear of the skin, starting under the hem of the shorts.
+  const path = road([0.50, 6.62, 1.66], [0.52, 6.05, 1.69], [0.50, 5.45, 1.59], [0.50, 4.95, 1.58], [0.47, 4.45, 1.47]);
+  const uniforms = { uTime: { value: 0 }, uFront: { value: 0 } };
+  const pose = figureUniforms.uPose;
+  const mesh = new THREE.Mesh(
+    new THREE.TubeGeometry(path, 40, 0.040, 10),
+    new THREE.ShaderMaterial({
+      uniforms,
+      vertexShader: /* glsl */ `
+        uniform float uTime;
+        uniform float uFront;
+        varying vec3 vN;
+        varying vec3 vEye;
+        varying float vFat;
+        void main() {
+          float ride = fract(uv.x * 2.2 - uTime * 0.55);
+          float bead = 0.40 + 0.60 * exp(-pow((ride - 0.5) / 0.17, 2.0));
+          // It gathers as it runs, and the front hangs as the heaviest drop of all.
+          float grow = 0.55 + 0.70 * uv.x;
+          float head = 1.0 + 0.85 * exp(-pow((uFront - 0.07 - uv.x) / 0.05, 2.0));
+          vFat = min(1.5, bead * grow * head) * smoothstep(0.0, 0.1, uFront - uv.x) * smoothstep(0.0, 0.08, uv.x);
+          vN = normalize(normalMatrix * normal);
+          vec4 mv = modelViewMatrix * vec4(position - normal * 0.040 * (1.0 - vFat), 1.0);
+          vEye = -mv.xyz;
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: /* glsl */ `
+        varying vec3 vN;
+        varying vec3 vEye;
+        varying float vFat;
+        void main() {
+          if (vFat < 0.06) discard;
+          vec3 n = normalize(vN);
+          float key = max(dot(n, ${KEY}), 0.0);
+          // Wet, not painted on: a pale amber body with a lit side and a shaded one, and a sheen down the lit side.
+          vec3 col = vec3(0.86, 0.74, 0.42) * (0.42 + 0.20 * n.y + 0.62 * key) + vec3(1.0, 0.99, 0.94) * pow(key, 12.0) * 0.95;
+          // Thinnest where it curves away, so it sits on the leg instead of lying across it as a line.
+          float round = smoothstep(0.0, 0.55, max(dot(n, normalize(vEye)), 0.0));
+          gl_FragColor = vec4(col, 0.28 + 0.58 * round);
+          #include <colorspace_fragment>
+        }`,
+    }),
+  );
+  onlySkin(mesh.material);
+  mesh.renderOrder = 5;
+  mesh.frustumCulled = false;
+  figure.group.add(mesh);
+
+  const anchor = new THREE.Vector3(0.5, 5.3, 1.58);
+  const put = new THREE.Vector3();
+  let front = 0;
+  return {
+    update(leaking: boolean, now: number, dt: number) {
+      front += ((leaking ? 1.05 : -0.05) - front) * (1 - Math.exp(-dt * (leaking ? 1.6 : 3)));
+      uniforms.uFront.value = front;
+      uniforms.uTime.value = now;
+      mesh.visible = front > 0.02;
+      // The trickle rides the leg: the shiver through posed(), and the knees that press together, which posed() leaves out.
+      const knee = Math.exp(-(((anchor.y - 4.2) / 1.9) ** 2)) * pose.value.z;
+      mesh.position.set(figure.posed(put.copy(anchor)).x - anchor.x - 0.24 * knee, 0, 0.22 * knee);
     },
   };
 }

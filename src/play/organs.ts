@@ -15,7 +15,8 @@ const ml = (x: number) => `${Math.round(x / 10) * 10} mL`;
 export const ORGANS: Partial<Record<Part, Organ>> = {
   brain: {
     name: 'Brain',
-    now: (b, v) => (b.asleep ? 'Asleep, and clearing the tiredness' : `${Math.round(v.sleepPressure * 100)}% tired, feels ${Math.round(v.feel * 100)}% awake`),
+    now: (b, v) =>
+      b.asleep ? 'Asleep, and clearing the tiredness' : `Feels ${Math.round(v.feel * 100)}% awake, reacts at ${Math.round(v.perform * 100)}%`,
     text: 'Tiredness builds up here every hour he is awake. Caffeine hides it. Only sleep clears it.',
     view: [0, 15.3, 11],
   },
@@ -39,10 +40,25 @@ export const ORGANS: Partial<Record<Part, Organ>> = {
     text: 'Drinks run through quickly. A meal takes 2 to 4 hours, and fat makes it slower.',
     view: [0.3, 11, 10],
   },
-  smallgut: { name: 'Small intestine', now: (b) => (b.gutCarb > 1 ? `Taking in ${Math.round(b.gutCarb)} g of sugar` : 'Resting'), text: 'About 3 metres, folded up. Most of what he eats and drinks passes into his blood here.', view: [0, 9.8, 11] },
-  largegut: { name: 'Large intestine', now: () => 'Slow and steady', text: 'What is left stays here for 12 to 24 hours, while the last water is taken back.', view: [0, 9.8, 12] },
-  liver: { name: 'Liver', now: (b) => `${Math.round(b.liverGlycogen)} g of sugar in store`, text: 'It clears the caffeine, and it keeps sugar for later.', view: [-0.2, 11.2, 11] },
-  gallbladder: { name: 'Gallbladder', now: () => 'Waiting for fat', text: 'It stores bile from the liver and makes it up to 10 times stronger.', view: [-0.3, 10.8, 9] },
+  smallgut: {
+    name: 'Small intestine',
+    now: (b) => (b.gutCarb > 1 ? `Taking in ${Math.round(b.gutCarb)} g of sugar` : b.si > 1 ? `Working on ${Math.round(b.si)} g of food` : 'Resting'),
+    text: 'About 3 metres, folded up. Nearly all of what he eats and drinks passes into his blood here.',
+    view: [0, 9.8, 11],
+  },
+  largegut: { name: 'Large intestine', now: (b) => (b.li > 1 ? `${Math.round(b.li)} g on the slow way out` : 'Empty'), text: 'What is left stays here for 12 to 24 hours, while the last water is taken back.', view: [0, 9.8, 12] },
+  liver: {
+    name: 'Liver',
+    now: (b, v) => (v.bac > 0.002 ? `Clearing alcohol, ${Math.round(v.bac * 1000)} mg/dL left in his blood` : `${Math.round(b.liverGlycogen)} g of sugar in store`),
+    text: 'It clears the caffeine and the alcohol, and it keeps sugar for later. Alcohol goes at a steady rate, whatever he does.',
+    view: [-0.2, 11.2, 11],
+  },
+  gallbladder: {
+    name: 'Gallbladder',
+    now: (b) => (b.stomach.fat > 1 ? 'Sending bile out for the fat' : 'Waiting for fat'),
+    text: 'It stores bile from the liver and makes it up to 10 times stronger.',
+    view: [-0.3, 10.8, 9],
+  },
   pancreas: { name: 'Pancreas', now: (_, v) => `Blood sugar ${Math.round(v.glucose)} mg/dL`, text: 'When blood sugar goes up, it sends out insulin. Then muscle and fat can take the sugar in.', view: [0.1, 10.5, 9] },
   kidneys: { name: 'Kidneys', now: (_, v) => `Making ${v.urineRate.toFixed(1)} mL of urine a minute`, text: 'They filter about 180 litres a day and give 99% of it back.', view: [0, 10.3, 11] },
   bladder: { name: 'Bladder', now: (b) => `${ml(b.bladder)} inside`, text: 'He feels the first urge at about 150 mL. From 300 mL it is hard to hold.', view: [0, 8.6, 10] },

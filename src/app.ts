@@ -1,12 +1,15 @@
 import * as THREE from 'three';
+import { SOURCES } from './data/sources.ts';
 import { loadFigure, type Opening, type Part } from './figure/figure.ts';
-import { createSwarm, GULLET, ride, road, spot, within } from './figure/grains.ts';
-import { createPool, createStream } from './figure/liquid.ts';
+import { createSwarm, GULLET, LIPS, ride, road, spot, within } from './figure/grains.ts';
+import { createPool, createSpill, createStream, createSweat } from './figure/liquid.ts';
+import { onlyInside } from './figure/shaders.ts';
 import { createStudio } from './figure/studio.ts';
-import { createLife, DRINKS, type Drink } from './play/life.ts';
+import { createLife, DRINKS, type Drink, type News } from './play/life.ts';
 import { ORGANS } from './play/organs.ts';
 import { createSound } from './play/sound.ts';
-import { vitals } from './sim/vitals.ts';
+import type { Body } from './sim/body.ts';
+import { vitals, type Vitals } from './sim/vitals.ts';
 
 const FEET = 0.78;
 // Body minutes in each real second.
@@ -61,7 +64,10 @@ for (const [name, [x1, y1, x2, y2, radius]] of Object.entries({
 const stomach = createPool(figure.parts.stomach.geometry, 0.035);
 const bladder = createPool(figure.parts.bladder.geometry, 0.03);
 bladder.color.set(0xe3b53a);
-const sip = createStream(GULLET, 0.07, SWALLOW, [14.72, 14.1]);
+// The drink stops at the water line in the stomach, not under it.
+const sip = createStream(GULLET, 0.07, SWALLOW, () => (stomach.mesh.visible ? stomach.level() : -1e3));
+// Between the lips and the open chest it runs behind closed skin, where nothing may show.
+onlyInside(sip.mesh.material);
 const drips = [
   createStream(road([0.5, 10.25, 1.15], [0.36, 9.6, 1.1], [0.42, 8.8, 1.0], [0.16, 8.2, 0.95]), 0.035, 1),
   createStream(road([-0.5, 10.25, 1.15], [-0.36, 9.6, 1.1], [-0.42, 8.8, 1.0], [-0.16, 8.2, 0.95]), 0.035, 1),
@@ -71,6 +77,8 @@ for (const d of drips) {
   d.drip();
 }
 figure.group.add(stomach.mesh, bladder.mesh, sip.mesh, ...drips.map((d) => d.mesh));
+const sweat = createSweat(figure);
+const spill = createSpill(figure);
 
 const cup = new THREE.Group();
 {
@@ -79,24 +87,29 @@ const cup = new THREE.Group();
   const body = new THREE.Mesh(new THREE.LatheGeometry(wall, 40), glaze);
   body.castShadow = true;
   cup.add(body);
-  cup.position.set(0.84, 14.56, 2.3);
-  cup.rotation.z = 1.18;
+  // Tipped at his lips: the rim sits where the gullet path starts, so the drink leaves the cup and goes straight in.
+  cup.position.set(0.46, 14.44, 2.12);
+  cup.rotation.set(0, -0.9, 1.18);
   cup.scale.setScalar(0);
   figure.group.add(cup);
 }
 
 // What the grains show, and one grain for each: 1.5 mg of caffeine, 1 g of sugar, 2 g of food.
 let time = 0;
-const MOUTH = spot(0, 14.72, 1.7);
+const MOUTH = spot(...LIPS);
 const inStomach = (i: number) => within(i, 2, [0.15, 10.72, 1.5], [0.85, 11.15, 1.6]);
 const inGut = (i: number) => within(i, 5, [-0.65, 8.9, 1.75], [0.75, 10.3, 1.75]);
 const virusLog = () => (life.body.flu && life.body.flu.V > 1 ? Math.log10(life.body.flu.V) : -1);
 const swarms = [
   createSwarm(figure, { color: 0x3a1f12, count: 220, radius: 0.04 }, (i, goal) => {
     const blood = life.body.caffBlood / 1.5;
+    const waiting = (life.body.caffGut / 1.5) * 0.5;
+    // Caffeine that is still in the drink stays in the stomach, and moves on as the stomach empties.
+    const held = waiting * Math.min(1, life.body.stomach.water / 120);
     if (i < blood) ride(goal, i, time);
+    else if (i < blood + held) goal.copy(inStomach(i + 700));
     else goal.copy(inGut(i));
-    return i < blood + (life.body.caffGut / 1.5) * 0.5 ? 1 : 0;
+    return i < blood + waiting ? 1 : 0;
   }),
   createSwarm(figure, { color: 0xfffaf0, count: 120, radius: 0.04 }, (i, goal) => {
     const blood = Math.max(0, life.body.glucose - 90) * 1.1;
@@ -107,7 +120,7 @@ const swarms = [
   createSwarm(figure, { color: 0xa9793f, count: 70, radius: 0.07, enter: MOUTH }, (i, goal) => {
     const s = life.body.stomach;
     goal.copy(inStomach(i + 400));
-    return i < (s.fat + s.prot + s.carb) / 2 && life.blend()[3][1] > 4 ? 1 : 0;
+    return i < (s.fat + s.prot + s.carb) / 2 && life.mix().food > 4 ? 1 : 0;
   }),
 ];
 
@@ -129,6 +142,7 @@ let picked: Part | null = null;
 function pick(part: Part | null) {
   picked = part && ORGANS[part] ? part : null;
   card.hidden = !picked;
+  figure.glow(picked);
   if (!picked) {
     Object.assign(goal, { x: HOME.x, y: HOME.y, far: HOME.far });
     return;
@@ -141,14 +155,34 @@ function pick(part: Part | null) {
 
 const ray = new THREE.Raycaster();
 const pointer = new THREE.Vector2();
-const inside = (Object.keys(ORGANS) as Part[]).map((p) => figure.parts[p]);
-const back = (o: THREE.Object3D) => (Object.keys(figure.parts) as Part[]).find((p) => figure.parts[p] === o)!;
-function organAt(x: number, y: number): Part | null {
+const back = new Map<THREE.Object3D, Part>((Object.keys(ORGANS) as Part[]).map((p) => [figure.parts[p], p]));
+const here = new THREE.Vector3();
+// Every organ under the pointer, from the front back. It skips what is hidden, and what is cut away.
+function organsAt(x: number, y: number): Part[] {
   pointer.set((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2);
   ray.setFromCamera(pointer, studio.camera);
-  const p = new THREE.Vector3();
-  for (const hit of ray.intersectObjects(inside, false)) if (figure.isOpen(figure.group.worldToLocal(p.copy(hit.point)))) return back(hit.object);
-  return null;
+  const found: Part[] = [];
+  for (const hit of ray.intersectObjects([...back.keys()].filter((m) => m.visible), false)) {
+    const part = back.get(hit.object)!;
+    figure.group.worldToLocal(here.copy(hit.point));
+    if (figure.isOpen(here) && figure.isThere(part, here) && !found.includes(part)) found.push(part);
+  }
+  return found;
+}
+
+// Organs lie behind each other, so a second tap in the same place goes one deeper.
+// The camera moves to the organ it picks, so the first tap's stack is kept for the next ones.
+let tapped = { x: -1e3, y: -1e3, deep: 0, stack: [] as Part[] };
+function tap(x: number, y: number) {
+  const again = picked !== null && tapped.stack.length > 1 && Math.hypot(x - tapped.x, y - tapped.y) < 30;
+  const stack = again ? tapped.stack : organsAt(x, y);
+  if (stack.length === 0) {
+    tapped.stack = [];
+    pick(null);
+    return;
+  }
+  tapped = { x, y, deep: again ? (tapped.deep + 1) % stack.length : 0, stack };
+  pick(stack[tapped.deep]);
 }
 
 // One finger turns him, two fingers or the wheel come closer, a tap picks an organ.
@@ -168,7 +202,7 @@ canvas.addEventListener('pointerdown', (e) => {
 canvas.addEventListener('pointermove', (e) => {
   const f = fingers.get(e.pointerId);
   if (!f) {
-    if (e.pointerType === 'mouse') canvas.style.cursor = organAt(e.clientX, e.clientY) ? 'pointer' : 'grab';
+    if (e.pointerType === 'mouse') canvas.style.cursor = organsAt(e.clientX, e.clientY).length > 0 ? 'pointer' : 'grab';
     return;
   }
   const dx = e.clientX - f.x;
@@ -186,7 +220,7 @@ canvas.addEventListener('pointermove', (e) => {
   }
 });
 const lift = (e: PointerEvent) => {
-  if (fingers.size === 1 && moved <= 6 && e.type === 'pointerup') pick(organAt(e.clientX, e.clientY));
+  if (fingers.size === 1 && moved <= 6 && e.type === 'pointerup') tap(e.clientX, e.clientY);
   fingers.delete(e.pointerId);
 };
 canvas.addEventListener('pointerup', lift);
@@ -194,47 +228,127 @@ canvas.addEventListener('pointercancel', lift);
 const zoom = (by: number) => (goal.far = THREE.MathUtils.clamp(goal.far * by, 6, 46));
 canvas.addEventListener('wheel', (e) => (e.preventDefault(), zoom(Math.exp(e.deltaY * 0.0011))), { passive: false });
 $('.organ .close').onclick = () => pick(null);
-addEventListener('keydown', (e) => e.key === 'Escape' && pick(null));
+
+const guide = $('.guide');
+let guideOpen = false;
+const showGuide = (on: boolean) => {
+  guideOpen = on;
+  guide.hidden = !on;
+  $('.about').setAttribute('aria-expanded', String(on));
+};
+$('.guide .cites').innerHTML = Object.values(SOURCES)
+  .map(({ cite, url }) => `<li><a href="${url}" target="_blank" rel="noopener">${cite}</a></li>`)
+  .join('');
+$('.about').onclick = () => showGuide(!guideOpen);
+$('.guide .close').onclick = () => showGuide(false);
+
+addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  if (guideOpen) showGuide(false);
+  else pick(null);
+});
 
 let quiet = 0;
-function tell(text: string, seconds = 3 + text.length * 0.055) {
+let shownAt = 0;
+let said: string | null = null;
+const waiting: News[] = [];
+
+function tell(text: string, seconds = 3 + text.length * 0.055, id: string | null = null) {
   say.textContent = text;
   say.classList.add('on');
-  quiet = performance.now() + seconds * 1000;
+  said = id;
+  shownAt = performance.now();
+  quiet = shownAt + seconds * 1000;
 }
 
-// Runs while the button is held. A key press or a screen reader click counts as one tap.
+// News takes its turn, so no line is cut off while it is still being read.
+function queue(news: News) {
+  if (performance.now() < quiet) {
+    if (waiting.length < 3) waiting.push(news);
+  } else tell(news.text, undefined, news.id);
+}
+
+function hush() {
+  waiting.length = 0;
+  said = null;
+  quiet = 0;
+  say.classList.remove('on');
+}
+
+function keepUp() {
+  const t = performance.now();
+  // A line whose cause has gone, after a rewind for example, does not stay.
+  if (said && t - shownAt > 2000 && !life.holds(said)) quiet = 0;
+  if (t < quiet) return;
+  while (waiting.length > 0) {
+    const next = waiting.shift()!;
+    if (life.holds(next.id)) return tell(next.text, undefined, next.id);
+  }
+  say.classList.remove('on');
+  said = null;
+}
+
+// Runs while the button is held, by pointer or by the space or enter key.
+// A screen reader click, which has no pointer and no key behind it, counts as one tap.
 function hold(button: HTMLElement, start: () => void, stop: () => void) {
+  let byKey = false;
   button.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
-    button.setPointerCapture(e.pointerId);
+    // Capture keeps the hold alive when the finger slides off the button. Some browsers
+    // refuse it for a pointer that is already gone, and the button still gets its pointerup.
+    try {
+      button.setPointerCapture(e.pointerId);
+    } catch {
+      // Nothing to do: the hold works without it.
+    }
     start();
   });
-  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) button.addEventListener(type, stop);
+  button.addEventListener('keydown', (e) => {
+    if (e.key !== ' ' && e.key !== 'Enter') return;
+    e.preventDefault();
+    if (!e.repeat) start();
+    byKey = true;
+  });
+  button.addEventListener('click', (e) => {
+    // A key press and a mouse click both end in a click event. Neither is a new tap.
+    if (e.detail !== 0 || byKey) {
+      byKey = false;
+      return;
+    }
+    start();
+    stop();
+  });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture', 'keyup', 'blur']) button.addEventListener(type, stop);
   button.addEventListener('contextmenu', (e) => e.preventDefault());
 }
 
 let pouring: Drink | null = null;
 let held = false;
 let until = 0;
+// He turns his head away until this moment, when he will take no more.
+let awayUntil = 0;
 const onTheWay: { drink: Drink; at: number; seconds: number }[] = [];
+function stopPour() {
+  pouring = null;
+  held = false;
+  onTheWay.length = 0;
+  sip.set(false);
+}
 function startPour(drink: Drink) {
+  // Taps of the same drink add up instead of starting the cup again.
+  const again = pouring === drink;
   pouring = drink;
   held = true;
   quiet = Math.min(quiet, performance.now() + 600);
-  until = time + CUP_SECONDS;
-  sip.color.set(DRINKS[drink].color);
+  until = (again ? Math.max(until, time) : time) + CUP_SECONDS;
+  if (again) return;
+  sip.color.set(DRINKS[drink].look);
   sip.set(false);
   sip.set(true);
 }
 for (const button of document.querySelectorAll<HTMLButtonElement>('[data-drink]')) {
   const drink = button.dataset.drink as Drink;
   hold(button, () => startPour(drink), () => (held = false));
-  button.addEventListener('click', (e) => {
-    if (e.detail !== 0) return;
-    startPour(drink);
-    held = false;
-  });
 }
 
 // -1 back, 0 as usual, 1 fast.
@@ -246,14 +360,20 @@ const wind = (way: number) => {
 };
 hold($('.back'), () => wind(-1), () => wind(0));
 hold($('.fast'), () => wind(1), () => wind(0));
-$('.back').onkeydown = $('.fast').onkeydown = (e) => {
-  if (e.key === ' ' || e.key === 'Enter') wind((e.currentTarget as HTMLElement).className === 'back' ? -1 : 1);
-};
-$('.back').onkeyup = $('.fast').onkeyup = () => wind(0);
+// Leave the page with a button still down, and time would run on by itself.
+addEventListener('blur', () => {
+  wind(0);
+  held = false;
+});
+
+function refuse() {
+  awayUntil = time + 1.8;
+  tell('He is full. Let some of it go down first.');
+}
 
 $('.meal').onclick = () => {
   if (life.meal()) tell('A plate of rice, chicken and vegetables. This takes hours, not minutes.');
-  else tell('He is full. Let some of it go down first.');
+  else refuse();
 };
 $('.run').onclick = () => life.run();
 $('.sleep').onclick = () => life.sleep();
@@ -266,6 +386,7 @@ function pourOn(dt: number) {
     pouring = null;
     sip.set(false);
   }
+  // The drink is on its way down the gullet, so a swallow lands a moment after the cup tips.
   if (pouring) onTheWay.push({ drink: pouring, at: time + SWALLOW, seconds: dt });
   while (onTheWay.length > 0 && onTheWay[0].at <= time) {
     const drop = onTheWay.shift()!;
@@ -273,10 +394,8 @@ function pourOn(dt: number) {
       stomach.splash(dt * 1.4 * Math.sin(time * 9));
       continue;
     }
-    onTheWay.length = 0;
-    pouring = null;
-    sip.set(false);
-    tell('He is full. Let some of it go down first.');
+    stopPour();
+    refuse();
   }
 }
 
@@ -285,10 +404,34 @@ const DUSK = new THREE.Color(0xdccfc6);
 const NIGHT = new THREE.Color(0x93a3ad);
 const paper = DAY.clone();
 const sky = new THREE.Color();
-const dye = new THREE.Color();
-const part = new THREE.Color();
 let beat = 0;
 let breath = 0;
+
+const { clamp, smoothstep } = THREE.MathUtils;
+
+// How he holds himself. Tiredness drags the head and the lids down, caffeine lifts both,
+// fever shakes him, and a full bladder presses his knees together.
+function carriage(body: Body, v: Vitals, fever: number) {
+  // About 5 mm at the worst of a fever, fast and not quite regular.
+  const shiver = 0.05 * Math.max(0, (fever - 0.3) / 0.7) * (Math.sin(time * 26) + 0.5 * Math.sin(time * 41)) * 0.67;
+  const knees = smoothstep(body.bladder, 380, 600);
+  // The shader spreads the wet patch from this, so a full 1 would soak the whole garment.
+  const stain = life.stain() * 0.6;
+  if (body.asleep) return { eyes: 0, nod: 0.4, turn: 0.14, knees: knees * 0.4, shiver, stain };
+  const heavy = smoothstep(v.sleepPressure, 0.4, 0.95);
+  // One cup blocks about a third of the tiredness signal. On the face that third has to read
+  // as awake again, so it counts more than it measures. Above the lids it only widens the eyes a little.
+  const lift = Math.min(1, v.block * 2.4);
+  const droop = Math.max(0, heavy - lift);
+  return {
+    eyes: clamp(0.9 - 0.8 * droop + 0.1 * lift, 0, 1),
+    nod: 0.32 * droop * (0.6 + 0.4 * Math.sin(time * 0.6)) - 0.1 * lift,
+    turn: time < awayUntil ? 0.5 : 0,
+    knees,
+    shiver,
+    stain,
+  };
+}
 
 function draw(dt: number) {
   const { body } = life;
@@ -299,16 +442,15 @@ function draw(dt: number) {
   breath += (dt * v.rr) / 60;
   const running = body.runLeft > 0;
   const chest = 0.5 - 0.5 * Math.cos(breath * Math.PI * 2);
+  const fever = Math.min(1, v.fever / 1.6);
   sound.update(beat, chest, pouring !== null, life.fill());
-  figure.live({ beat, breath: chest, flush: Math.max(0, (v.shares.muscle - 0.2) / 0.5), fever: Math.min(1, v.fever / 1.6), asleep: body.asleep }, dt);
+  // Running drives blood to the muscle, alcohol opens the skin. Either one shows as a flush.
+  const flush = Math.max(0, (v.shares.muscle - 0.2) / 0.5, Math.min(1, v.bac / 0.05) * 0.8);
+  figure.live({ beat, breath: chest, flush, fever, ...carriage(body, v, fever) }, dt);
+  sweat.update(Math.min(1, fever * 0.9 + body.exertion), time, dt);
+  spill.update(life.stain() > 0.92, time, dt);
 
-  dye.setRGB(0, 0, 0);
-  let sum = 0;
-  for (const [color, amount] of life.blend()) {
-    dye.add(part.set(color).multiplyScalar(amount));
-    sum += amount;
-  }
-  if (sum > 1) stomach.color.copy(dye.multiplyScalar(1 / sum));
+  stomach.color.copy(life.tint());
   stomach.update(life.fill(), time, dt);
   if (running) stomach.splash(dt * 3 * Math.sin(time * 14));
   // A full bladder grows like a ball and comes up in front of the gut.
@@ -323,7 +465,7 @@ function draw(dt: number) {
   // Urine comes in drops, quicker when the kidneys have more to do.
   // The gut lies in front of the kidneys and the pancreas, so it moves aside to show them.
   const aside = picked === 'kidneys' || picked === 'bladder' || picked === 'pancreas';
-  figure.parts.smallgut.visible = figure.parts.largegut.visible = !aside;
+  figure.hideGut(aside, dt);
   for (const d of drips) d.update(time * Math.min(4, 0.4 + body.urineRate * 0.5), dt);
   for (const d of drips) d.mesh.visible = aside && picked !== 'pancreas';
   for (const s of swarms) s.update(time, dt);
@@ -337,7 +479,7 @@ function draw(dt: number) {
     thigh: running || picked === 'muscles',
     calf: running || picked === 'muscles',
     arm: running || picked === 'muscles',
-    head: body.caffBlood > 5 || body.asleep || body.sleepPressure > 0.6 || picked === 'brain',
+    head: body.caffBlood > 5 || v.bac > 0.004 || body.asleep || body.sleepPressure > 0.6 || picked === 'brain',
   };
   for (const [name, { opening, radius }] of Object.entries(cuts)) opening.radius += ((open[name] ? radius : -0.35) - opening.radius) * ease;
 
@@ -358,15 +500,29 @@ function draw(dt: number) {
   studio.camera.lookAt(view.x, eye, 0);
   figure.group.position.y = FEET + (running && !calm.matches ? 0.1 * Math.abs(Math.sin(time * 8)) : 0);
 
-  $('.clock').textContent = life.clock();
-  $('.day').textContent = `Day ${Math.floor(body.t / 1440) + 1}`;
-  $('.run').setAttribute('aria-pressed', String(running));
-  $('.sleep').setAttribute('aria-pressed', String(body.asleep));
-  $('.sleep span').textContent = body.asleep ? 'Wake' : 'Sleep';
-  $('.flu').setAttribute('aria-pressed', String(body.flu !== null));
-  $('.restroom').hidden = body.bladder < 200;
-  if (picked) $('.organ .now').textContent = ORGANS[picked]!.now(body, v);
-  if (performance.now() > quiet) say.classList.remove('on');
+  hud(body, v, running);
+  keepUp();
+}
+
+const clockText = $('.clock');
+const dayText = $('.day');
+const runButton = $('.run');
+const sleepButton = $('.sleep');
+const sleepLabel = $('.sleep span');
+const fluButton = $('.flu');
+const toilet = $<HTMLButtonElement>('.restroom');
+const organNow = $('.organ .now');
+
+function hud(body: Body, v: Vitals, running: boolean) {
+  clockText.textContent = life.clock();
+  dayText.textContent = `Day ${Math.floor(body.t / 1440) + 1}`;
+  runButton.setAttribute('aria-pressed', String(running));
+  sleepButton.setAttribute('aria-pressed', String(body.asleep));
+  sleepLabel.textContent = body.asleep ? 'Wake' : 'Sleep';
+  fluButton.setAttribute('aria-pressed', String(body.flu !== null));
+  // The toilet keeps its place in the bar and goes dim, so the row never has a hole in it.
+  toilet.disabled = body.bladder < 200;
+  if (picked) organNow.textContent = ORGANS[picked]!.now(body, v);
 }
 
 let last = performance.now();
@@ -376,14 +532,13 @@ function frame(now: number) {
   time += dt;
   const pace = winding ? Math.min(FASTEST, FAST * 2 ** (time - woundAt)) : PACE;
   if (winding < 0) {
-    pouring = null;
-    onTheWay.length = 0;
-    sip.set(false);
+    stopPour();
+    hush();
     if (!life.rewind(pace * dt)) tell('This is where his day began.', 2);
   } else {
     pourOn(dt);
     const news = life.live(pace * dt, pace > ALONE);
-    if (news) tell(news);
+    if (news) queue(news);
   }
   draw(dt);
   studio.render();
@@ -392,7 +547,7 @@ function frame(now: number) {
 
 addEventListener('resize', studio.resize);
 studio.resize();
-if (import.meta.env.DEV) Object.assign(window, { life });
+if (import.meta.env.DEV) Object.assign(window, { life, organsAt, pick, stomach, sip });
 document.body.classList.add('ready');
 tell('Give him something to drink. Hold the button to keep pouring.', 7);
 requestAnimationFrame(frame);

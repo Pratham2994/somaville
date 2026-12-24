@@ -1,91 +1,83 @@
 # Plan
 
-Version 2. The first version (a glowing night city inside a glass body) was dropped on 2026-12-25; its plan is in `docs/archive/PLAN-v1.md`.
+Version 3: free play on one real body. Version 1 (a glowing night city, plan in `docs/archive/PLAN-v1.md`) and version 2 (five guess-the-answer stories, plan in `docs/archive/PLAN-v2.md`) were dropped on 2026-12-25.
 
-## Why version 1 failed
+## What we learned from the first two
 
-- It showed everything at once: 14 organs, 11 numbers, 8 buttons. Nobody could tell where to look.
-- The body was a flat outline with a thickness, and the look (dark, neon, glowing) was the usual science-fiction medical screen.
-- The player pressed a button and waited while numbers moved. There was no real choice and no reason to care.
+- Version 1 showed everything at once in neon. The owner said: bad taste, nothing clear, the body looks wrong.
+- Version 2 had the right body and look, but it was a quiz: guess, press Next, read. The owner said: look yes, idea no, too constrained, the bright colours are too much.
+- What the owner loves is their own Sandglass: you hold the material in your hand, real rules decide what happens, and nothing asks you to read first.
 
 ## The idea
 
-You make small choices with your body every day and never see what they do. This game shows you.
+A man stands in a quiet studio, and you can see inside him. You give him things and watch where they go. Pour a coffee: it runs down the gullet, fills the stomach, colours the gut, turns into grains in the blood, reaches the brain, and ends in the bladder. Nothing tells you what to do. Time is in your hand: hold to let hours or days fly by, or to go back.
 
-Each story is one everyday question. You guess first, then you move time with your own hand and look inside a real human body, then you change the choice and see if you can do better. People remember an answer they guessed wrong, so the guess is the heart of the game.
+For whom: a curious person with no biology background, on a phone or a laptop.
 
-For whom: a curious person with no biology background, on a phone or a laptop, with two minutes to spare.
+The one thing they must be able to do: put something into him and see what his body does with it.
 
-The one thing they must be able to do: guess, see the true answer happen in the body, and say why in one sentence.
+## Rules of the design
 
-## A story, step by step
-
-1. **Ask.** A question in plain words. The body stands there, closed.
-2. **Guess.** One control. No right-or-wrong shame: the guess stays on screen as a mark.
-3. **Watch.** The player drags time forward. The body opens only where something happens, and only that organ has colour. One sentence per moment.
-4. **Answer.** The truth next to the guess.
-5. **Try.** The player changes the choice (when, what, how much) and the result changes at once.
-6. **Keep.** One sentence to take away, with its source.
-
-| Story | Question | Guess | Then change |
-|---|---|---|---|
-| Coffee | You drink a coffee at 4 pm. How much of its caffeine is still in you at 11 pm? | 0 to 100% | The hour of the cup |
-| Bus | You sprint for the bus. How much of your blood goes to your muscles? | 0 to 100% | How hard you run |
-| Juice | Toast and juice. How long until your blood sugar is back to normal? | 0 to 6 hours | How much fat goes with the same sugar |
-| Long day | After how many hours awake do you react like someone who has been drinking? | 6 to 40 hours | Hours awake |
-| Flu | You catch the flu now. When do you start to feel it? | Hours | The flu shot, two weeks before |
-
-## The look
-
-One sheet of coloured studio paper, a different strong colour for each story. A real, solid human figure in the same colour as the paper, like an unpainted teaching model. The skin opens like a cut in clay, and the organ inside is the only thing with its own colour. So the eye always knows where to go.
-
-The same 100 grains tell every story: caffeine, drops of blood, sugar, tiredness, viruses. You can follow them and count them.
-
-No panels, no cards, no glow, no dashboard. At most one number on screen.
+- The body is the interface. What happens must be visible in him before it is written.
+- One line of text at a time, only when something real happens, and it goes away by itself.
+- Everything runs on one model, so things mix: coffee before sleep, a run after a meal, flu after a bad night.
+- Calm paper, natural colours. Only blood is strong. The paper follows the hour of the day.
+- Real liquid stands level, sloshes, and mixes its colours.
+- A cut opens only where there is something to see: the brain when caffeine arrives, the belly when the bladder is full, a leg and an arm when he runs.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-  player([Player]) --> story[Story player: ask, guess, watch, answer, try, keep]
-  story -->|choice and time| sim[Body model, src/sim]
-  sim -->|numbers| story
-  story -->|openings, paint, camera| figure[Figure: skin and organs]
-  studio[Studio: paper, light, camera] --- figure
-  bp3d[(BodyParts3D anatomy)] -->|scripts/anatomy.py| glb[(public/body.glb)] --> figure
-  facts[(docs/FACTS.md)] --> story
+  player([Player]) -->|pour, run, sleep, flu, time| life[Life: src/play/life.ts]
+  life --> sim[Body model: src/sim]
+  life -->|snapshots| past[(Up to 3 days to go back)]
+  life -->|state each frame| app[src/app.ts]
+  app --> figure[Figure: skin, organs, cuts]
+  app --> liquid[Liquid: stomach, bladder, streams]
+  app --> grains[Grains: caffeine, sugar, food, viruses]
+  studio[Studio: light, paper, camera] --- figure
+  bp3d[(BodyParts3D anatomy)] -->|scripts/anatomy.py, shrink-glb.mjs| glb[(public/body.glb)] --> figure
 ```
 
-The body model and its tests are kept from version 1. A story runs the model once for each choice and keeps the whole run, so time can be dragged both ways.
+One body minute passes each real second. Fast forward starts at 25 and doubles every second up to 420. Above 100 he looks after himself: meals at 8, 13 and 19, the toilet, and sleep from 11 pm to 7 am.
 
 ## Parts
 
 | Part | What it does | Status |
 |---|---|---|
-| Body model | Unchanged from version 1, 15 tests | done |
-| Anatomy | Real organs in one small file | done |
-| Figure and studio | Clay body, openings, paint, light, camera | done |
-| Story player | The six steps, the time strip, the guess | done |
-| Coffee | First story, sets the standard | done |
-| Bus, juice, all-nighter, flu | Same player, own content | done |
-| Hosting | GitHub Pages, needs the owner's yes | todo |
+| Body model | Caffeine, sleep, sugar, digestion, heart, lungs, kidneys, flu | done, 15 tests |
+| Life | Pouring, colours, events, going back, days alone | done, 7 tests |
+| Anatomy | Real organs, vessels and limb muscles in one 3.5 MB file, with baked soft shadows | done |
+| Figure | Cuts, breath, heartbeat, blinking, blush, fever, cut liver, glassy stomach | done |
+| Liquid | Pour from a cup, level with slosh, drops from kidney to bladder | done |
+| Sound | Heartbeat, breath and pouring, made in code, off until asked for | done, not judged by ear |
+| Alcohol | Beer: taken up, cleared by the liver at a steady rate, flush, heart, sleep and reactions | done, 9 tests |
+| Reactions | Heavy eyes, nodding head, shiver, sweat, knees together, a wet stain | done |
+| About | The licence credit and every source, in one quiet panel | done |
+| Hosting | GitHub Pages or Cloudflare, needs the owner's yes | todo |
 
 ## Decisions
 
 | Date | Decision | Why |
 |---|---|---|
-| 2026-12-25 | Drop the city, the glass body, free play, the missions and the panels | See "Why version 1 failed". |
-| 2026-12-25 | Guess before you see | It gives the player a stake, and a wrong guess is what makes the answer stick. |
-| 2026-12-25 | Real anatomy from BodyParts3D | The owner said the body looked wrong. It was: it was drawn in code. This is one real man, licence CC BY 4.0 with a credit line. |
-| 2026-12-25 | One colour per story, body in the paper's colour | Only the organ that matters stands out. |
-| 2026-12-25 | Every plate in the juice story has the same 60 g of sugar | A first version compared a burger with toast. The burger also had more sugar, so the lesson about fat was not fair. |
-| 2026-12-25 | No React | The screen is one 3D scene, a few lines of text and one control. |
+| 2026-12-25 | Free play instead of stories | The owner's words. Freedom first, goals only if they are done well. |
+| 2026-12-25 | Hold to pour, one tap is one cup | The amount is the player's, and it feels like pouring. |
+| 2026-12-25 | The left end of the liver is cut off | It covers the stomach, and the liquid is the thing to see. |
+| 2026-12-25 | The bladder is a ball that grows | The scan has it empty and flat. A real one rounds up as it fills. |
+| 2026-12-25 | Time can go back | Mistakes cost nothing, so people try more. |
+| 2026-12-25 | The face stays whole | An open face with bare eyeballs looked unpleasant. |
+| 2026-12-25 | No React | The screen is one 3D scene and a row of buttons. |
+| 2026-12-25 | The brain card shows two numbers: how awake he feels and how well he reacts | It is how the player can discover by themselves that coffee does not make a drunk man sober. No text says it. |
+| 2026-12-25 | Alcohol is cleared at a steady rate, caffeine by halves | That is how the two really work, and the difference is visible in the liver card. |
+| 2026-12-25 | He wets himself at 640 mL instead of holding for ever | A limit with no consequence is not a limit. It is shown calmly, with no joke. |
+| 2026-12-25 | A second flu is milder, and the memory fades over months | The body really does remember. It also rewards playing on. |
 
-## What is simplified
+## What is simplified (game choices)
 
+- Pouring runs at 85 mL a second and a cup is 240 mL with 95 mg of caffeine, or 26 g of sugar for juice. He stops at 1.5 litres.
+- One grain is 1.5 mg of caffeine, 1 g of sugar in the gut, or 2 g of food. The number of viruses follows the logarithm of the real load.
+- Grains and streams travel along hand-drawn ways near the real vessels, faster than in life. Heart and breath keep their real pace at any clock speed.
+- He can run on the spot for 12 minutes at one hard pace.
 - The lungs' outer surface is rebuilt around the real airways and vessels, because the anatomy set has none.
-- The way the grains travel is drawn by hand along the big vessels, and they move faster than real blood would on screen. How many there are, and where, comes from the model.
-- The drops in the bus story show shares of the flow, not amounts.
-- The flu shot in the game works better than a real one. The story says so.
-- The body is one man's. Bodies differ.
-- Model limits are listed in `docs/archive/PLAN-v1.md` under "What is simplified" and still hold.
+- Limits of the model itself are listed in `docs/archive/PLAN-v1.md` under "What is simplified".

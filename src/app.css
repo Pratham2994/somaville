@@ -108,8 +108,14 @@ nav button {
   transition: background 0.2s, scale 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-nav button:hover {
+nav button:hover:not(:disabled) {
   background: color-mix(in oklab, var(--ink) 9%, transparent);
+}
+
+/* The toilet waits here, dimmed, until he has something to pass. An empty slot read as a broken row. */
+nav button:disabled {
+  opacity: 0.3;
+  cursor: default;
 }
 
 nav button:active,
@@ -145,7 +151,8 @@ nav button:active {
   background: color-mix(in oklab, var(--ink) 10%, transparent);
 }
 
-.sound {
+.sound,
+.about {
   position: fixed;
   top: calc(14px + env(safe-area-inset-top));
   right: 18px;
@@ -157,7 +164,13 @@ nav button:active {
   opacity: 0.75;
 }
 
-.sound:hover {
+.about {
+  right: 74px;
+}
+
+.sound:hover,
+.about:hover,
+.about[aria-expanded='true'] {
   opacity: 1;
   background: color-mix(in oklab, var(--ink) 10%, transparent);
 }
@@ -165,6 +178,65 @@ nav button:active {
 .sound[aria-pressed='true'] .off,
 .sound[aria-pressed='false'] .on {
   display: none;
+}
+
+.guide {
+  position: fixed;
+  top: calc(70px + env(safe-area-inset-top));
+  right: 18px;
+  width: min(420px, calc(100vw - 36px));
+  max-height: min(640px, calc(100vh - 100px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 18px 22px 20px;
+  border-radius: 22px;
+  background: rgb(255 255 255 / 0.94);
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.guide h2 {
+  font-size: 26px;
+  font-weight: 750;
+}
+
+.guide h3 {
+  margin: 18px 0 6px;
+  font-size: 17px;
+}
+
+.guide p {
+  margin: 10px 0 0;
+  font-size: 16px;
+}
+
+.guide .fine,
+.guide li {
+  font-size: 14px;
+  line-height: 1.35;
+}
+
+.guide ul {
+  margin: 0;
+  padding: 0 0 0 18px;
+}
+
+.guide li {
+  margin: 5px 0;
+}
+
+.guide a {
+  color: inherit;
+}
+
+.guide .close {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
 }
 
 .time p {
@@ -285,6 +357,20 @@ nav button:active {
   .organ:not([hidden]) ~ .say {
     bottom: auto;
     top: 76px;
+  }
+}
+
+/* A wide but short screen: the organ card takes the left side, so the line moves out of its column. */
+@media (min-width: 761px) and (max-height: 560px) {
+  .organ:not([hidden]) ~ .say {
+    left: auto;
+    right: 18px;
+    translate: 0 6px;
+    max-width: min(420px, calc(100vw - 420px));
+  }
+
+  .organ:not([hidden]) ~ .say.on {
+    translate: 0 0;
   }
 }
 

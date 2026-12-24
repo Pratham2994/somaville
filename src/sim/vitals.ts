@@ -1,4 +1,4 @@
-import { circAlert, caffeineBlock, circTemp, hourOfDay, vaccineImmunity, DAY, type Body } from './body.ts';
+import { bloodAlcohol, circAlert, caffeineBlock, circTemp, hourOfDay, remembered, vaccineImmunity, DAY, PERFORM_PER_BAC, type Body } from './body.ts';
 import { naturalImmunity } from './flu.ts';
 
 export type Route = 'muscle' | 'heart' | 'brain' | 'skin' | 'kidney' | 'gi' | 'other';
@@ -38,7 +38,10 @@ export interface Vitals {
   feel: number;
   perform: number;
   awakeHours: number;
+  // Real blood alcohol, g per 100 mL.
   bac: number;
+  // Not alcohol: the blood alcohol that this many hours awake is said to feel like.
+  tiredAsBac: number;
   lactate: number;
   bladder: number;
   urineRate: number;
@@ -61,8 +64,9 @@ function lerpFlow(r: Route, e: number): number {
   return e < 0.5 ? a + (m - a) * (e / 0.5) : m + (x - m) * ((e - 0.5) / 0.5);
 }
 
-// Only the two published points (17 h is about 0.05, 24 h about 0.10) are used; nothing is shown outside them.
-function bacFromHours(h: number): number {
+// How much blood alcohol this many hours awake is said to feel like. It is a comparison, not alcohol.
+// Only the two published points (17 h is about 0.05, 24 h about 0.10) are used; nothing outside them.
+function tiredAsBac(h: number): number {
   if (h < 17) return 0;
   return Math.min(0.1, 0.05 + ((h - 17) / 7) * 0.05);
 }
@@ -73,6 +77,7 @@ export function vitals(b: Body): Vitals {
   const circ = circTemp(hour);
   const fever = Math.max(b.temp - circ, 0);
   const block = caffeineBlock(b.caffBlood);
+  const bac = bloodAlcohol(b);
   const st = b.stomach;
   const solids = st.carb + st.fat + st.prot;
   const digest = clamp((solids + b.si) / 150);
@@ -82,7 +87,9 @@ export function vitals(b: Body): Vitals {
 
   const raw = {} as Record<Route, number>;
   for (const r of ROUTES) raw[r] = lerpFlow(r, e);
-  raw.skin += 600 * fever;
+  // Alcohol opens the skin vessels, so more blood runs near the surface and he flushes (Yoda 2005).
+  // How much is a game choice: the same step as 1 degree C of fever.
+  raw.skin += 600 * fever + 600 * Math.min(1, bac / 0.05);
   raw.gi *= 1 + 0.5 * digest;
   // The brain keeps its own 750 mL/min; the other organs share what is left (OpenStax table 20.3).
   const coMl = co * 1000;
@@ -96,9 +103,17 @@ export function vitals(b: Body): Vitals {
 
   const c = circAlert(hour);
   const sleepy = b.sleepPressure * (1 - 0.75 * block);
-  const feel = clamp(0.85 + 0.18 * c - 0.7 * sleepy - 0.3 * (b.flu?.cytokine ?? 0));
+  // Alcohol takes far more off what he can do than off how he feels, and caffeine does not touch
+  // the alcohol part of either (Marczinski and Fillmore 2014).
+  const feel = clamp(0.85 + 0.18 * c - 0.7 * sleepy - 0.3 * (b.flu?.cytokine ?? 0) - 1.2 * bac);
   const perform = clamp(
-    0.95 + 0.1 * c - 0.85 * b.sleepPressure * (1 - 0.25 * block) - 0.015 * (b.lactate - 1) - 0.25 * (b.flu?.cytokine ?? 0) - 0.00008 * Math.max(-b.waterExcess, 0),
+    0.95 +
+      0.1 * c -
+      0.85 * b.sleepPressure * (1 - 0.25 * block) -
+      PERFORM_PER_BAC * bac -
+      0.015 * (b.lactate - 1) -
+      0.25 * (b.flu?.cytokine ?? 0) -
+      0.00008 * Math.max(-b.waterExcess, 0),
   );
   const awakeHours = b.asleep ? 0 : b.awakeMin / 60;
 
@@ -127,7 +142,8 @@ export function vitals(b: Body): Vitals {
     feel,
     perform,
     awakeHours,
-    bac: bacFromHours(awakeHours),
+    bac,
+    tiredAsBac: tiredAsBac(awakeHours),
     lactate: b.lactate,
     bladder: b.bladder,
     urineRate: urine,
@@ -140,6 +156,6 @@ export function vitals(b: Body): Vitals {
     melatonin,
     virusLog: b.flu && b.flu.V > 0 ? Math.log10(Math.max(b.flu.V, 0.1)) : -1,
     cytokine: b.flu?.cytokine ?? 0,
-    immunity: Math.max(b.flu ? naturalImmunity((b.t - b.fluStart) / DAY) : 0, vaccineImmunity(b)),
+    immunity: Math.max(b.flu ? naturalImmunity((b.t - b.fluStart) / DAY) : 0, vaccineImmunity(b), remembered(b)),
   };
 }

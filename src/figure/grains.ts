@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Figure } from './figure.ts';
+import { onlyInside } from './shaders.ts';
 
 export type At = [number, number, number];
 export const spot = (...p: At) => new THREE.Vector3(...p);
@@ -22,28 +22,40 @@ export const LOOPS = {
     road(HEART, [0.15, 13, 0.9], [0.1, 12, 0.6], [0.05, 10.7, 0.9], [-0.62, 10.35, 1], [-0.3, 9.4, 1.5], [0.4, 9.2, 1.6], [-0.4, 10.9, 1.3], [-0.1, 12, 1.1], HEART),
   ],
 };
-export const GULLET = road([0.4, 14.83, 2.2], [0.18, 14.86, 2.04], [0.01, 14.7, 1.72], [0, 14.5, 1.1], [0.02, 13.8, 0.75], [0.05, 12.4, 0.8], [0.15, 11.4, 1.1], [0.5, 11.2, 1.35], [0.6, 10.78, 1.42]);
+// Where the lips are. The pour starts at the cup's lip, just above it, so from every angle the drink goes into the mouth.
+export const LIPS: At = [0, 14.6, 1.66];
+// The way down ends inside the stomach, not at its door, so the drink always reaches the pool. The stream cuts itself off at the water line.
+export const GULLET = road([0.14, 14.66, 1.76], [0.05, 14.6, 1.66], [0.01, 14.52, 1.5], [0, 14.4, 1.15], [0.02, 13.8, 0.75], [0.05, 12.4, 0.8], [0.15, 11.4, 1.1], [0.5, 11.2, 1.35], [0.6, 10.78, 1.42], [0.63, 10.47, 1.45]);
 const ALL = [...LOOPS.brain, ...LOOPS.belly];
 
 // Moves goal along a way round the body. Every grain has its own place and pace on it.
 export function ride(goal: THREE.Vector3, i: number, now: number, loops = ALL, pace = 1) {
-  loops[i % loops.length].getPointAt((chance(i, 8) + now * pace * (0.05 + 0.03 * chance(i, 9))) % 1, goal);
+  // The way round must stay between 0 and 1 even when time runs backwards, or the curve is asked for a point it has not got.
+  const at = (chance(i, 8) + now * pace * (0.05 + 0.03 * chance(i, 9))) % 1;
+  loops[i % loops.length].getPointAt(at < 0 ? at + 1 : at, goal);
   goal.x += 0.22 * (chance(i, 10) - 0.5);
   goal.y += 0.22 * (chance(i, 11) - 0.5);
 }
 
-// A ball with knobs, the way a flu virus is usually drawn.
+// A ball with knobs, the way a flu virus is usually drawn. It is one skin that grows outwards into twelve knobs,
+// never a heap of balls: grains carry no depth test, so faces that lie over each other would flatten the shape.
 function spikes(radius: number): THREE.BufferGeometry {
-  const parts = [new THREE.IcosahedronGeometry(radius * 0.72, 2)];
-  const at = new THREE.IcosahedronGeometry(1, 0).getAttribute('position');
-  const seen = new Set<string>();
-  for (let i = 0; i < at.count; i++) {
-    const p = spot(at.getX(i), at.getY(i), at.getZ(i));
-    const key = p.toArray().map((x) => x.toFixed(2)).join();
-    if (!seen.has(key)) parts.push(new THREE.IcosahedronGeometry(radius * 0.24, 1).translate(...p.multiplyScalar(radius * 0.86).toArray()));
-    seen.add(key);
+  const corner = new THREE.IcosahedronGeometry(1, 0).getAttribute('position');
+  const knobs: THREE.Vector3[] = [];
+  for (let i = 0; i < corner.count; i++) {
+    const p = spot(corner.getX(i), corner.getY(i), corner.getZ(i)).normalize();
+    if (!knobs.some((k) => k.dot(p) > 0.99)) knobs.push(p);
   }
-  return mergeGeometries(parts);
+  const geo = new THREE.IcosahedronGeometry(radius, 3);
+  const at = geo.getAttribute('position');
+  const p = new THREE.Vector3();
+  for (let i = 0; i < at.count; i++) {
+    p.fromBufferAttribute(at, i).normalize();
+    const near = knobs.reduce((best, k) => Math.max(best, p.dot(k)), 0);
+    p.multiplyScalar(radius * (0.62 + 0.38 * near ** 12)).toArray(at.array as Float32Array, i * 3);
+  }
+  geo.computeVertexNormals();
+  return geo;
 }
 
 // place sets where grain i wants to be and returns its size, 0 to 1. It must depend only on the moment, so time can run both ways.
@@ -54,16 +66,36 @@ export function createSwarm(
 ) {
   const mesh = new THREE.InstancedMesh(
     look.spiky ? spikes(look.radius) : new THREE.SphereGeometry(look.radius, 12, 8),
-    new THREE.MeshStandardMaterial({ color: look.color, roughness: 0.35, depthTest: false, transparent: true }),
+    new THREE.MeshStandardMaterial({ color: look.color, roughness: 0.35 }),
     look.count,
   );
+  onlyInside(mesh.material);
   mesh.renderOrder = 10;
   mesh.frustumCulled = false;
   figure.group.add(mesh);
 
-  const grains = Array.from({ length: look.count }, () => ({ at: spot(0, 14.72, 1.75), size: 0 }));
+  const grains = Array.from({ length: look.count }, () => ({ at: spot(...LIPS), put: new THREE.Vector3(), size: 0 }));
+  const order = grains.map((_, i) => i);
+  const deep = new Float32Array(look.count);
   const goal = new THREE.Vector3();
   const m = new THREE.Matrix4();
+  const mv = new THREE.Matrix4();
+
+  // Grains carry no depth test, so the one drawn last wins. The far ones go first.
+  mesh.onBeforeRender = (_renderer, _scene, camera) => {
+    const e = mv.multiplyMatrices(camera.matrixWorldInverse, mesh.matrixWorld).elements;
+    for (const i of order) {
+      const { x, y, z } = grains[i].put;
+      deep[i] = e[2] * x + e[6] * y + e[10] * z + e[14];
+    }
+    order.sort((a, b) => deep[a] - deep[b]);
+    order.forEach((i, slot) => {
+      const g = grains[i];
+      mesh.setMatrixAt(slot, m.makeScale(g.size, g.size, g.size).setPosition(g.put));
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+  };
+
   return {
     update(now: number, dt: number) {
       const follow = 1 - Math.exp(-dt * 5);
@@ -75,10 +107,8 @@ export function createSwarm(
         g.at.lerp(goal, follow);
         if (!figure.isOpen(g.at)) size = 0;
         g.size += (size - g.size) * follow;
-        m.makeScale(g.size, g.size, g.size).setPosition(g.at);
-        mesh.setMatrixAt(i, m);
+        figure.posed(g.put.copy(g.at));
       });
-      mesh.instanceMatrix.needsUpdate = true;
     },
   };
 }

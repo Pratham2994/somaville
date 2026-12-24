@@ -2,9 +2,12 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createLife } from '../src/play/life.ts';
 
-const cup = (life: ReturnType<typeof createLife>, drink: 'water' | 'coffee' | 'juice') => {
+type Life = ReturnType<typeof createLife>;
+
+const cup = (life: Life, drink: 'water' | 'coffee' | 'juice') => {
   for (let s = 0; s < 240 / 85; s += 0.05) life.pour(drink, 0.05);
 };
+const inside = (life: Life) => Object.values(life.mix()).reduce((sum, ml) => sum + ml, 0);
 
 test('one cup of coffee brings one cup of caffeine', () => {
   const life = createLife();
@@ -21,14 +24,35 @@ test('the stomach stops taking drinks when it is full', () => {
   assert.equal(life.meal(), false);
 });
 
+test('pouring water without a stop makes him full, because the limit is under the balance', () => {
+  const life = createLife();
+  let full = false;
+  // One second of pouring for each body minute, the way the game runs it.
+  for (let s = 0; s < 60 && !full; s++) {
+    full = !life.pour('water', 1);
+    life.live(1);
+  }
+  assert.ok(full, `he never filled up: ${Math.round(life.body.stomach.water)} mL`);
+});
+
 test('what is in the stomach keeps the colours of what went in, and leaves with it', () => {
   const life = createLife();
   cup(life, 'coffee');
   cup(life, 'juice');
-  const total = () => life.blend().reduce((sum, [, ml]) => sum + ml, 0);
-  assert.ok(Math.abs(total() - 480) < 15);
+  assert.ok(Math.abs(inside(life) - 480) < 15);
   life.live(180);
-  assert.ok(total() < 60, `${total()} mL of colour left`);
+  assert.ok(inside(life) < 60, `${inside(life)} mL of colour left`);
+});
+
+test('one coffee still colours a stomach of water brown, not grey', () => {
+  const life = createLife();
+  for (let s = 0; s < 900 / 85; s += 0.05) life.pour('water', 0.05);
+  const clear = life.tint().clone();
+  assert.ok(clear.r > 0.9 && clear.g > 0.9 && clear.b > 0.9, `water is not clear: ${clear.getHexString()}`);
+  cup(life, 'coffee');
+  const mixed = life.tint();
+  assert.ok(mixed.r > mixed.g && mixed.g > mixed.b, `not brown: ${mixed.getHexString()}`);
+  assert.ok(mixed.r < 0.5, `too pale: ${mixed.getHexString()}`);
 });
 
 test('going back in time returns the same body', () => {
@@ -54,24 +78,86 @@ test('an event is told once, and again only after it has passed', () => {
   const life = createLife();
   cup(life, 'coffee');
   const told: string[] = [];
-  for (let m = 0; m < 600; m++) {
-    const text = life.live(1);
-    if (text) told.push(text);
+  for (let m = 0; m < 240; m++) {
+    const news = life.live(1);
+    if (news) told.push(news.text);
   }
   assert.equal(new Set(told).size, told.length);
   assert.ok(told.some((t) => t.includes('caffeine')));
 });
 
-test('flu makes him ill after about two days, and then he recovers', () => {
+test('two events that come at once are both told, one after the other', () => {
+  const life = createLife();
+  cup(life, 'coffee');
+  cup(life, 'coffee');
+  cup(life, 'coffee');
+  cup(life, 'coffee');
+  const told = new Set<string>();
+  for (let m = 0; m < 240; m++) {
+    const news = life.live(1);
+    if (news) told.add(news.id);
+  }
+  for (const id of ['caffeine', 'awake', 'jitter']) assert.ok(told.has(id), `${id} was lost`);
+});
+
+test('a line goes when its cause has gone', () => {
+  const life = createLife();
+  cup(life, 'coffee');
+  while (life.body.caffBlood < 10) life.live(1);
+  assert.equal(life.holds('caffeine'), true);
+  life.rewind(200);
+  assert.equal(life.holds('caffeine'), false);
+});
+
+test('he wets himself once the bladder is full, and the shorts dry out', () => {
+  const life = createLife();
+  let wet: string | null = null;
+  for (let m = 0; m < 3000 && !wet; m++) {
+    const news = life.live(1);
+    if (news?.id === 'wet') wet = news.text;
+  }
+  assert.ok(wet, 'the bladder never spilled');
+  assert.ok(life.body.bladder < 20, `${life.body.bladder} mL left`);
+  assert.ok(life.stain() > 0.9);
+  life.live(200);
+  assert.equal(life.stain(), 0);
+});
+
+test('he never wets himself while he looks after himself', () => {
+  const life = createLife();
+  for (let h = 0; h < 48; h++) {
+    const news = life.live(60, true);
+    assert.notEqual(news?.id, 'wet');
+  }
+});
+
+test('flu makes him ill after about two days, and the fever is over in a few days', () => {
   const life = createLife();
   life.flu();
   const at: Record<string, number> = {};
   for (let h = 0; h < 14 * 24; h++) {
-    const text = life.live(60);
-    if (text) at[text] ??= h;
+    const news = life.live(60);
+    if (news) at[news.id] ??= h;
   }
-  const ill = Object.entries(at).find(([t]) => t.includes('feels ill'));
-  const well = Object.entries(at).find(([t]) => t.includes('defence has won'));
-  assert.ok(ill && ill[1] > 30 && ill[1] < 70, `ill after ${ill?.[1]} h`);
-  assert.ok(well && well[1] > ill[1]);
+  assert.ok(at.ill > 30 && at.ill < 70, `ill after ${at.ill} h`);
+  // CDC: the fever lasts 3 to 4 days. The virus itself takes longer to clear.
+  assert.ok(at.better > at.ill && at.better < 24 * 6, `fever over after ${at.better} h`);
+  assert.ok(at.well > at.better, `told about the memory after ${at.well} h`);
+});
+
+test('a second flu is milder, because his defence remembers it', () => {
+  const life = createLife();
+  const worst = () => {
+    let top = 0;
+    for (let h = 0; h < 12 * 24; h++) {
+      life.live(60);
+      top = Math.max(top, life.body.flu?.cytokine ?? 0);
+    }
+    return top;
+  };
+  life.flu();
+  const first = worst();
+  life.flu();
+  const second = worst();
+  assert.ok(second < first * 0.8, `first ${first.toFixed(2)}, second ${second.toFixed(2)}`);
 });

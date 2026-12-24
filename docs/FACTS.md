@@ -35,6 +35,8 @@ The game rests at 72 bpm and 72 mL, so about 5.2 L/min and about 7,500 L per day
 | Stomach empties 2 to 4 hours after a meal; fatty food can stay 6 hours or more; full digestion takes 24 to 72 hours | | checked | OpenStax 23.4 https://openstax.org/books/anatomy-and-physiology-2e/pages/23-4-the-stomach |
 | Stomach lining is replaced every 3 to 6 days | | checked | same page |
 | Stomach pH | about 1.5 to 3.5; the game rises from 1.8 to 3.5 as food arrives (food really does buffer the acid, but the exact curve is a game choice) | soft | Wikipedia "Gastric acid" and others |
+| Nearly all absorption happens in the small intestine (one OpenStax page says 90 to 95 percent); the large intestine takes back most of the water that is left | | checked | OpenStax 23.5 (below) and https://openstax.org/books/pharmacology/pages/29-3-introduction-to-the-small-and-large-intestines |
+| The gullet pushes each swallow down by waves of muscle, so swallowing works lying down or upside down | | checked | OpenStax 23.3 https://openstax.org/books/anatomy-and-physiology-2e/pages/23-3-the-mouth-pharynx-and-esophagus |
 | Small intestine about 3 m long in a living person (twice that in a cadaver), chyme leaves it in 3 to 5 hours; food stays in the large intestine 12 to 24 hours | | checked | OpenStax 23.5 https://openstax.org/books/anatomy-and-physiology-2e/pages/23-5-the-small-and-large-intestines |
 | Gut surface about 32 square metres, about half a badminton court (old textbooks said a tennis court, 260 to 300) | | checked | Helander and Fändriks 2014 https://pubmed.ncbi.nlm.nih.gov/24694282/ |
 | Liver makes about 1 L of bile a day; gallbladder concentrates it up to 10 times; liver gets about 1500 mL of blood per minute; hepatic portal vein brings blood from the gut | | checked | OpenStax 23.6 https://openstax.org/books/anatomy-and-physiology-2e/pages/23-6-accessory-organs-in-digestion-the-liver-pancreas-and-gallbladder |
@@ -52,6 +54,7 @@ The game rests at 72 bpm and 72 mL, so about 5.2 L/min and about 7,500 L per day
 | Kidneys filter about 180 L a day (men) or 150 L (women); 99 percent goes back to the blood; 1 to 2 L becomes urine. NIDDK says about 150 quarts | | checked | OpenStax 25.5 https://openstax.org/books/anatomy-and-physiology-2e/pages/25-5-physiology-of-urine-formation and https://www.niddk.nih.gov/health-information/kidney-disease/kidneys-how-they-work |
 | About a million nephrons per kidney | | checked | NIDDK page above |
 | Bladder: first urge at about 150 mL, hard to hold at 300 to 400 mL, holds up to 500 to 600 mL | | checked | OpenStax 25.2 https://openstax.org/books/anatomy-and-physiology-2e/pages/25-2-gross-anatomy-of-urine-transport |
+| Holding is a learned, voluntary hold over a reflex. Past the bladder's capacity the reflex wins and the bladder empties | the game spills at 640 mL, just over the 500 to 600 mL range, which is a game choice | soft | same page |
 
 ## Brain, sleep, caffeine
 
@@ -68,6 +71,27 @@ The game rests at 72 bpm and 72 mL, so about 5.2 L/min and about 7,500 L per day
 | Sleep speeds up clearing of waste from the brain (measured in mice) | | checked | Xie et al 2013 https://pubmed.ncbi.nlm.nih.gov/24136970/ |
 | Room light before bed delayed melatonin onset in 99 percent of people and shortened melatonin by about 90 minutes | | checked | Gooley et al 2011 https://academic.oup.com/jcem/article/96/3/E463/2833657 |
 
+## Alcohol
+
+| Fact | Value | Status | Source |
+|---|---|---|---|
+| One US standard drink is about 14 g of pure alcohol, which is 12 fl oz (355 mL) of 5% beer | | checked | NIAAA https://www.niaaa.nih.gov/alcohols-effects-health/overview-alcohol-consumption/what-standard-drink |
+| Alcohol spreads into all of the body water. Volume of distribution 0.4 to 0.8 L/kg, so 47.6 L for a 70 kg man at 0.68 L/kg | the game uses 47.6 L, which is 476 dL, so grams divided by 476 give g per 100 mL | checked | Jones 2011 https://pubmed.ncbi.nlm.nih.gov/26231237/ |
+| Blood alcohol falls at a near steady rate, not by halves. 15 mg per 100 mL an hour is a good average for moderate drinkers; 10 to 15 fasting, 15 to 20 when not fasting, 10 to 35 across all people | the game uses 15 with an empty stomach and 18 when there is food in it, which is a stand-in for fasting and not fasting | checked | Jones 2010 https://pubmed.ncbi.nlm.nih.gov/20304569/ |
+| The liver enzyme is saturated above about 20 mg per 100 mL, so the fall is zero-order there. The Michaelis constant is at 2 to 10 mg per 100 mL, so the last of the alcohol goes more slowly | the game uses a Michaelis constant of 2 mg per 100 mL, the low end | checked | same page |
+| Beer at 0.5 g/kg on an empty stomach (35 g for a 70 kg man) peaks at 50.3 +- 9.8 mg per 100 mL, 62 +- 23 min after the glass. Vodka peaks higher and sooner, and beer has the lowest relative bioavailability of the three | the model gives 45 mg per 100 mL at 64 min for the same dose | checked | Mitchell et al 2014, 15 healthy men https://pubmed.ncbi.nlm.nih.gov/24655007/ |
+| Alcohol is absorbed more slowly after a meal than when fasting, because the stomach empties more slowly | | checked | same page |
+| The stomach itself absorbs some alcohol; nearly all the rest is absorbed in the small intestine | | checked | OpenStax 23.4 https://openstax.org/books/anatomy-and-physiology-2e/pages/23-4-the-stomach and OpenStax 23.5 |
+| Any dose of alcohol lifts resting heart rate by about 5 beats a minute within 6 hours, and a larger dose does not lift it much further: 5.1 beats under 14 g, 4.6 at 14 to 28 g, 5.8 over 30 g | 32 randomised trials, 767 people, mostly men | checked | Tasnim et al 2020, Cochrane https://pubmed.ncbi.nlm.nih.gov/32609894/ |
+| Alcohol opens the skin vessels and starts sweat. After 0.36 g/kg, skin blood flow and chest sweat rose within 10 min and deep body temperature fell 0.3 degrees C below control | 8 healthy men, room at 33 degrees C | checked | Yoda et al 2005 https://pubmed.ncbi.nlm.nih.gov/16377461/ |
+| Alcohol holds back the hormone that keeps water back, so he makes more urine. 1 L of 4% beer gave 1279 mL of urine in 4 hours against 1121 mL for the same beer without alcohol | the extra is about 14%, so most of "beer makes you go" is the water in the glass | checked | Hobson and Maughan 2010, 12 men https://pubmed.ncbi.nlm.nih.gov/20497950/ |
+| Alcohol shortens the time to fall asleep, makes the first half of the night more solid, and breaks up the second half. The first REM period is pushed back at every dose | | checked | Ebrahim et al 2013, review of all studies in healthy people https://pubmed.ncbi.nlm.nih.gov/23347102/ |
+| Caffeine with alcohol lowers how drunk a person feels and raises how stimulated they feel. It does not lower blood alcohol, and it does not give back the lost self-control | | checked | Marczinski and Fillmore 2014 https://pubmed.ncbi.nlm.nih.gov/25293549/ |
+
+One glass in the game is 240 mL of 5% beer, which is 9.5 g of alcohol (240 x 0.05 x 0.789 g/mL), about two thirds of a US standard drink. That is what one tap of the button pours, and holding it pours more.
+
+Blood alcohol of 0.05 g per 100 mL takes as much performance off the man as 17 hours awake. The 17-hour figure is the Dawson and Reid row under "Brain, sleep, caffeine", and the game sets the alcohol slope so the two match. Alcohol takes much less off how awake he feels than off what he can do, which is why coffee can close the felt gap and not the real one.
+
 ## Muscle and exercise
 
 | Fact | Value | Status | Source |
@@ -80,6 +104,10 @@ The game rests at 72 bpm and 72 mL, so about 5.2 L/min and about 7,500 L per day
 
 | Fact | Value | Status | Source |
 |---|---|---|---|
+| A second meeting with the same germ gets a faster, stronger answer, so the illness is milder | | checked | OpenStax 21.3 https://openstax.org/books/anatomy-and-physiology-2e/pages/21-3-the-adaptive-immune-response-t-lymphocytes-and-their-functional-types |
+
+| Fact | Value | Status | Source |
+|---|---|---|---|
 | Symptoms start about 2 days after infection (range 1 to 4); contagious from 1 day before symptoms to 5 to 7 days after; most contagious in the first 3 days; fever lasts 3 to 4 days; most people recover in a few days to under 2 weeks | | checked | CDC https://www.cdc.gov/flu/spread/index.html and https://www.cdc.gov/flu/signs-symptoms/index.html |
 | Fever and aches in flu come mostly from the body's own alarm signals (cytokines), the virus stays in the airways | | checked | Eccles 2005 https://pubmed.ncbi.nlm.nih.gov/16253889/ |
 | A flu shot needs about 2 weeks before antibodies protect you | | checked | CDC https://www.cdc.gov/flu/vaccines/keyfacts.html |
@@ -89,3 +117,11 @@ The game rests at 72 bpm and 72 mL, so about 5.2 L/min and about 7,500 L per day
 ## Game choices (not facts)
 
 Caffeine strength per cup (95 mg), the 150 mg half-effect point, how felt alertness differs from real performance, run length and intensity, the vaccine strength (real vaccines are less perfect), the flu starting dose and eclipse rate, and every visual scale. The `Simplified` text in the inspector says this where it matters.
+
+The alcohol rate constants are game choices with a real target: the time the stomach takes to pass alcohol on (16 min with an empty stomach, longer with food), how fast the small intestine takes it up (a 6 min half-time), the small share taken through the stomach wall, and the 12% lost before it reaches the rest of the body. They are fitted so the model reproduces the measured beer curve in Mitchell 2014. How much the skin flush shows, and how much deeper and then more broken the night after beer is, are also game choices. Beer's carbohydrate is left out, so beer does not move his blood sugar.
+
+He stops drinking at 1,200 mL in the stomach. A real stomach holds more, but water leaves it so fast that a higher limit could never be reached while the player pours.
+
+How he stands is a reading of the model, not a measurement: the lids and the head follow sleep pressure less the caffeine block, a fever over 0.5 degrees C shakes him, and the knees press together from 380 mL in the bladder.
+
+Colour in the stomach and the gut is mixed by how much light each drink takes away (Beer-Lambert), not by averaging. Each drink's strength is a game choice, set so that one coffee in a litre of water still looks like coffee.
