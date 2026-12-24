@@ -1,289 +1,367 @@
 import * as THREE from 'three';
-import { SOURCES } from './data/sources.ts';
-import { loadFigure, PARTS, type Opening, type Part } from './figure/figure.ts';
+import { loadFigure, type Opening, type Part } from './figure/figure.ts';
+import { createSwarm, GULLET, ride, road, spot, within } from './figure/grains.ts';
+import { createPool, createStream } from './figure/liquid.ts';
 import { createStudio } from './figure/studio.ts';
-import { bus } from './stories/bus.ts';
-import { coffee } from './stories/coffee.ts';
-import { flu } from './stories/flu.ts';
-import { juice } from './stories/juice.ts';
-import { night } from './stories/night.ts';
-import type { Beat, Moment, Props, Scale, Story } from './stories/story.ts';
+import { createLife, DRINKS, type Drink } from './play/life.ts';
+import { ORGANS } from './play/organs.ts';
+import { vitals } from './sim/vitals.ts';
 
-const STORIES: Story[] = [coffee, bus, juice, night, flu];
-const BEAT_SECONDS = 5;
-const STEPS = 1000;
-// The feet of the figure stand at 0 in the studio and at -0.78 in the anatomy set.
 const FEET = 0.78;
-const CLOSED: Beat = { at: 0, text: '', open: [], paint: [], view: [0, 8.2, 41, -0.16] };
+// Body minutes in each real second.
+const PACE = 1;
+const FAST = 30;
+const BACK = 40;
+// One tap pours one cup. Holding pours on.
+const CUP_SECONDS = 2.8;
+const SWALLOW = 0.9;
+const HOME = { x: 0, y: 10.75, far: 31, turn: -0.2, tilt: 0.05 };
 
 const $ = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
-const page = $('#page');
-// Words beside the figure, or under it.
-const wide = matchMedia('(min-width: 900px), (orientation: landscape)');
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const canvas = $<HTMLCanvasElement>('#stage');
+const say = $('.say');
+const card = $('.organ');
 
 async function open() {
   try {
-    const studio = createStudio($<HTMLCanvasElement>('#stage'));
+    const studio = createStudio(canvas);
     return { studio, figure: await loadFigure('./body.glb') };
   } catch (error) {
-    page.innerHTML = '<p class="say">The body could not load. Check your connection and reload the page. The game also needs a browser with WebGL 2.</p>';
+    say.textContent = 'The body could not load. Check your connection and reload the page. The game also needs a browser with WebGL 2.';
+    say.classList.add('on');
     throw error;
   }
 }
 const { studio, figure } = await open();
 studio.scene.add(figure.group);
+const life = createLife();
 
-let story = STORIES[0];
-let props: Props | null = null;
-const moment: Moment = { phase: 'ask', t: 0, choice: 0 };
-let beat = CLOSED;
-let guess = 0;
-let playTo: number | null = null;
-let watched = 0;
-const cuts = new Map<string, { opening: Opening; radius: number }>();
+const cuts: Record<string, { opening: Opening; radius: number }> = {};
+for (const [name, [x1, y1, x2, y2, radius]] of Object.entries({
+  throat: [0.05, 12.6, 0.05, 13.7, 0.38],
+  body: [0.05, 9.85, 0.05, 12.7, 1.2],
+  low: [0.05, 8.95, 0.05, 9.85, 1.16],
+  // Above the eyes, so he keeps his face.
+  thigh: [0.9, 4.9, 0.95, 6.15, 0.42],
+  calf: [0.92, 2.1, 0.92, 3.2, 0.3],
+  arm: [-2.22, 10.9, -1.98, 12.0, 0.25],
+  head: [0, 16.05, 0, 16.05, 0.66],
+} as Record<string, [number, number, number, number, number]>)) {
+  const opening = { from: spot(x1, y1, 0), to: spot(x2, y2, 0), radius: 0 };
+  cuts[name] = { opening, radius };
+  figure.openings.push(opening);
+}
 
-function setStory(next: Story) {
-  props?.remove();
-  story = next;
-  props = story.props(figure);
-  const paper = new THREE.Color(story.paper);
-  document.documentElement.style.setProperty('--paper', story.paper);
-  document.documentElement.style.setProperty('--ink', story.ink);
-  studio.setPaper(paper);
-  figure.setPaper(paper);
-  cuts.clear();
-  figure.openings.length = 0;
-  for (const [name, [x1, y1, x2, y2, radius]] of Object.entries(story.cuts)) {
-    const opening = { from: new THREE.Vector3(x1, y1, 0), to: new THREE.Vector3(x2, y2, 0), radius: 0 };
-    cuts.set(name, { opening, radius });
-    figure.openings.push(opening);
+const stomach = createPool(figure.parts.stomach.geometry, 0.035);
+const bladder = createPool(figure.parts.bladder.geometry, 0.03);
+bladder.color.set(0xe3b53a);
+const sip = createStream(GULLET, 0.07, SWALLOW, [14.72, 14.1]);
+const drips = [
+  createStream(road([0.5, 10.25, 1.15], [0.36, 9.6, 1.1], [0.42, 8.8, 1.0], [0.16, 8.2, 0.95]), 0.035, 1),
+  createStream(road([-0.5, 10.25, 1.15], [-0.36, 9.6, 1.1], [-0.42, 8.8, 1.0], [-0.16, 8.2, 0.95]), 0.035, 1),
+];
+for (const d of drips) {
+  d.color.set(0xe3b53a);
+  d.drip();
+}
+figure.group.add(stomach.mesh, bladder.mesh, sip.mesh, ...drips.map((d) => d.mesh));
+
+const cup = new THREE.Group();
+{
+  const wall = [[0, 0], [0.2, 0], [0.245, 0.03], [0.3, 0.52], [0.275, 0.52], [0.22, 0.06], [0, 0.04]].map(([x, y]) => new THREE.Vector2(x, y));
+  const glaze = new THREE.MeshStandardMaterial({ color: 0xfaf7f2, roughness: 0.3, side: THREE.DoubleSide });
+  const body = new THREE.Mesh(new THREE.LatheGeometry(wall, 40), glaze);
+  body.castShadow = true;
+  cup.add(body);
+  cup.position.set(0.84, 14.56, 2.3);
+  cup.rotation.z = 1.18;
+  cup.scale.setScalar(0);
+  figure.group.add(cup);
+}
+
+// What the grains show, and one grain for each: 1.5 mg of caffeine, 1 g of sugar, 2 g of food.
+let time = 0;
+const MOUTH = spot(0, 14.72, 1.7);
+const inStomach = (i: number) => within(i, 2, [0.15, 10.72, 1.5], [0.85, 11.15, 1.6]);
+const inGut = (i: number) => within(i, 5, [-0.65, 8.9, 1.75], [0.75, 10.3, 1.75]);
+const swarms = [
+  createSwarm(figure, { color: 0x3a1f12, count: 220, radius: 0.04 }, (i, goal) => {
+    const blood = life.body.caffBlood / 1.5;
+    if (i < blood) ride(goal, i, time);
+    else goal.copy(inGut(i));
+    return i < blood + (life.body.caffGut / 1.5) * 0.5 ? 1 : 0;
+  }),
+  createSwarm(figure, { color: 0xfffaf0, count: 120, radius: 0.04 }, (i, goal) => {
+    const blood = Math.max(0, life.body.glucose - 90) * 1.1;
+    if (i < blood) ride(goal, i + 501, time);
+    else goal.copy(inGut(i + 200));
+    return i < blood + life.body.gutCarb ? 1 : 0;
+  }),
+  createSwarm(figure, { color: 0xa9793f, count: 70, radius: 0.07, enter: MOUTH }, (i, goal) => {
+    const s = life.body.stomach;
+    goal.copy(inStomach(i + 400));
+    return i < (s.fat + s.prot + s.carb) / 2 && life.blend()[3][1] > 4 ? 1 : 0;
+  }),
+];
+
+const view = { ...HOME };
+const goal = { ...HOME };
+let picked: Part | null = null;
+
+function pick(part: Part | null) {
+  picked = part && ORGANS[part] ? part : null;
+  card.hidden = !picked;
+  if (!picked) {
+    Object.assign(goal, { x: HOME.x, y: HOME.y, far: HOME.far });
+    return;
   }
-  guess = story.guess.start;
-  ask();
+  const organ = ORGANS[picked]!;
+  $('.organ h2').textContent = organ.name;
+  $('.organ .text').textContent = organ.text;
+  [goal.x, goal.y, goal.far] = organ.view;
 }
 
-const tray = (extra = '') => `<div class="tray ${extra}" aria-hidden="true">${'<i></i>'.repeat(100)}</div>`;
-function fillTray(full: number, mark = -1) {
-  page.querySelectorAll('.tray i').forEach((dot, i) => {
-    dot.classList.toggle('full', i < full);
-    dot.classList.toggle('guessed', mark > 0 && i < mark);
+const ray = new THREE.Raycaster();
+const pointer = new THREE.Vector2();
+const inside = (Object.keys(ORGANS) as Part[]).map((p) => figure.parts[p]);
+const back = (o: THREE.Object3D) => (Object.keys(figure.parts) as Part[]).find((p) => figure.parts[p] === o)!;
+function organAt(x: number, y: number): Part | null {
+  pointer.set((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2);
+  ray.setFromCamera(pointer, studio.camera);
+  const p = new THREE.Vector3();
+  for (const hit of ray.intersectObjects(inside, false)) if (figure.isOpen(figure.group.worldToLocal(p.copy(hit.point)))) return back(hit.object);
+  return null;
+}
+
+// One finger turns him, two fingers or the wheel come closer, a tap picks an organ.
+const fingers = new Map<number, { x: number; y: number }>();
+let moved = 0;
+let spread = 0;
+const apart = () => {
+  const [a, b] = [...fingers.values()];
+  return Math.hypot(a.x - b.x, a.y - b.y);
+};
+canvas.addEventListener('pointerdown', (e) => {
+  canvas.setPointerCapture(e.pointerId);
+  fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (fingers.size === 1) moved = 0;
+  if (fingers.size === 2) spread = apart();
+});
+canvas.addEventListener('pointermove', (e) => {
+  const f = fingers.get(e.pointerId);
+  if (!f) {
+    if (e.pointerType === 'mouse') canvas.style.cursor = organAt(e.clientX, e.clientY) ? 'pointer' : 'grab';
+    return;
+  }
+  const dx = e.clientX - f.x;
+  const dy = e.clientY - f.y;
+  f.x = e.clientX;
+  f.y = e.clientY;
+  moved += Math.abs(dx) + Math.abs(dy);
+  if (fingers.size === 2) {
+    const now = apart();
+    zoom(spread / now);
+    spread = now;
+  } else if (moved > 6) {
+    goal.turn = THREE.MathUtils.clamp(goal.turn - dx * 0.006, -1.15, 1.15);
+    goal.y = THREE.MathUtils.clamp(goal.y + (dy * goal.far * 0.42) / innerHeight, 3, 15.6);
+  }
+});
+const lift = (e: PointerEvent) => {
+  if (fingers.size === 1 && moved <= 6 && e.type === 'pointerup') pick(organAt(e.clientX, e.clientY));
+  fingers.delete(e.pointerId);
+};
+canvas.addEventListener('pointerup', lift);
+canvas.addEventListener('pointercancel', lift);
+const zoom = (by: number) => (goal.far = THREE.MathUtils.clamp(goal.far * by, 6, 46));
+canvas.addEventListener('wheel', (e) => (e.preventDefault(), zoom(Math.exp(e.deltaY * 0.0011))), { passive: false });
+$('.organ .close').onclick = () => pick(null);
+addEventListener('keydown', (e) => e.key === 'Escape' && pick(null));
+
+let quiet = 0;
+function tell(text: string, seconds = 3 + text.length * 0.055) {
+  say.textContent = text;
+  say.classList.add('on');
+  quiet = performance.now() + seconds * 1000;
+}
+
+// Runs while the button is held. A key press or a screen reader click counts as one tap.
+function hold(button: HTMLElement, start: () => void, stop: () => void) {
+  button.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    button.setPointerCapture(e.pointerId);
+    start();
+  });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) button.addEventListener(type, stop);
+  button.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+
+let pouring: Drink | null = null;
+let held = false;
+let until = 0;
+const onTheWay: { drink: Drink; at: number; seconds: number }[] = [];
+function startPour(drink: Drink) {
+  pouring = drink;
+  held = true;
+  until = time + CUP_SECONDS;
+  sip.color.set(DRINKS[drink].color);
+  sip.set(false);
+  sip.set(true);
+}
+for (const button of document.querySelectorAll<HTMLButtonElement>('[data-drink]')) {
+  const drink = button.dataset.drink as Drink;
+  hold(button, () => startPour(drink), () => (held = false));
+  button.addEventListener('click', (e) => {
+    if (e.detail !== 0) return;
+    startPour(drink);
+    held = false;
   });
 }
 
-const dial = (scale: Scale, value: number, label: string, kind: string) => `
-  <div class="dial ${kind}">
-    <p class="value"><b></b> <span></span></p>
-    <input type="range" min="${scale.min}" max="${scale.max}" step="${scale.step}" value="${value}" aria-label="${label}" />
-    <div class="ends"><span>${scale.ends[0]}</span><span>${scale.ends[1]}</span></div>
-  </div>`;
+let speed = PACE;
+hold($('.back'), () => (speed = -BACK), () => (speed = PACE));
+hold($('.fast'), () => (speed = FAST), () => (speed = PACE));
+$('.back').onkeydown = $('.fast').onkeydown = (e) => {
+  if (e.key === ' ' || e.key === 'Enter') speed = (e.currentTarget as HTMLElement).className === 'back' ? -BACK : FAST;
+};
+$('.back').onkeyup = $('.fast').onkeyup = () => (speed = PACE);
 
-function bindDial(scale: Scale, onChange: (value: number) => void) {
-  const input = page.querySelector<HTMLInputElement>('.dial input')!;
-  const update = () => {
-    const { big, small } = scale.show(+input.value);
-    page.querySelector('.value b')!.textContent = big;
-    page.querySelector('.value span')!.textContent = small;
-    input.setAttribute('aria-valuetext', `${big} ${small}`);
-    input.style.setProperty('--at', String((+input.value - scale.min) / (scale.max - scale.min)));
-    onChange(+input.value);
-  };
-  input.oninput = update;
-  update();
+$('.meal').onclick = () => {
+  if (life.meal()) tell('A plate of rice, chicken and vegetables. This takes hours, not minutes.');
+  else tell('He is full. Let some of it go down first.');
+};
+$('.run').onclick = () => life.run();
+$('.sleep').onclick = () => life.sleep();
+$('.restroom').onclick = () => life.restroom();
+
+function pourOn(dt: number) {
+  if (pouring && !held && time >= until) {
+    pouring = null;
+    sip.set(false);
+  }
+  if (pouring) onTheWay.push({ drink: pouring, at: time + SWALLOW, seconds: dt });
+  while (onTheWay.length > 0 && onTheWay[0].at <= time) {
+    const drop = onTheWay.shift()!;
+    if (life.pour(drop.drink, drop.seconds)) {
+      stomach.splash(dt * 1.4 * Math.sin(time * 9));
+      continue;
+    }
+    onTheWay.length = 0;
+    pouring = null;
+    sip.set(false);
+    tell('He is full. Let some of it go down first.');
+  }
 }
 
-// Opens the step the player was on, for the way back from the list.
-let resume: () => void = ask;
-const STEPS_OF: Partial<Record<Moment['phase'], () => void>> = { ask, watch, answer, change, keep };
-
-function show(phase: Moment['phase'], markup: string) {
-  resume = STEPS_OF[phase] ?? resume;
-  moment.phase = phase;
-  page.dataset.phase = phase;
-  page.innerHTML = markup;
-  page.querySelector<HTMLElement>('h1, h2, .go')?.focus({ preventScroll: true });
-  page.scrollTop = 0;
-}
-const go = (then: () => void) => (page.querySelector<HTMLButtonElement>('.go')!.onclick = then);
-
-function ask() {
-  beat = CLOSED;
-  moment.t = 0;
-  playTo = null;
-  show('ask', `
-    <h1 tabindex="-1">${story.question}</h1>
-    <div class="answerer">${story.counted ? tray() : ''}${dial(story.guess, guess, 'Your guess', 'plain')}</div>
-    <button class="go">That is my guess</button>`);
-  const button = page.querySelector<HTMLButtonElement>('.go')!;
-  bindDial(story.guess, (value) => {
-    guess = value;
-    button.disabled = value === story.guess.start;
-    button.textContent = button.disabled ? 'Drag to guess' : 'That is my guess';
-    fillTray(value);
-  });
-  button.onclick = watch;
-}
-
-function watch() {
-  show('watch', `
-    <p class="clock" aria-live="off"></p>
-    <p class="say" aria-live="polite"></p>
-    <input class="time" type="range" min="0" max="${STEPS}" value="0" aria-label="Move time" />
-    <button class="go">Next</button>`);
-  const time = page.querySelector<HTMLInputElement>('.time')!;
-  watched = 0;
-  time.oninput = () => {
-    playTo = null;
-    seek((+time.value / STEPS) * story.beats.length);
-  };
-  go(() => {
-    const next = Math.floor(watched + 1e-6) + 1;
-    if (watched >= story.beats.length - 0.001) answer();
-    else if (playTo !== null || watched % 1 > 0.001) seek(Math.min(next, story.beats.length)), (playTo = next < story.beats.length ? next + 1 : null);
-    else playTo = next;
-  });
-  seek(0);
-  playTo = 1;
-}
-
-// Every beat gets the same length of the strip, or the first busy hour would be a sliver of it.
-function seek(at: number) {
-  const { beats, end } = story;
-  watched = Math.min(at, beats.length);
-  const i = Math.min(beats.length - 1, Math.floor(watched));
-  beat = beats[i];
-  moment.t = beat.at + ((beats[i + 1]?.at ?? end) - beat.at) * (watched - i);
-  const say = page.querySelector('.say')!;
-  if (say.textContent !== beat.text) say.textContent = beat.text;
-  page.querySelector('.clock')!.textContent = story.clock(moment.t);
-  const time = page.querySelector<HTMLInputElement>('.time')!;
-  time.value = String((watched / beats.length) * STEPS);
-  time.style.setProperty('--at', String(watched / beats.length));
-  time.setAttribute('aria-valuetext', story.clock(moment.t));
-  page.querySelector('.go')!.textContent = watched >= beats.length ? 'See how close I was' : 'Next';
-}
-
-// Both values on the scale of the guess.
-function line() {
-  const { min, max, show: say } = story.guess;
-  const at = (v: number) => ((v - min) / (max - min)) * 100;
-  const mark = (v: number, name: string, kind: string) => `<i class="${kind}" style="--at:${at(v)}"></i><p class="${kind}" style="--at:${at(v)}"><b>${say(v).big}</b> ${name}</p>`;
-  return `<div class="line">${mark(story.truth, 'the truth', 'truth')}${mark(guess, 'your guess', 'mine')}</div>`;
-}
-
-function answer() {
-  const { title, text } = story.answer(guess);
-  moment.t = story.answerAt ?? story.end;
-  show('answer', `
-    <h2 tabindex="-1">${title}</h2>
-    ${story.counted ? `${tray('big')}<p class="key"><span><i class="full"></i> The truth</span><span><i class="guessed"></i> Your guess</span></p>` : line()}
-    <p class="say">${text}</p>
-    <button class="go">${story.change.button}</button>`);
-  fillTray(story.truth, guess);
-  go(change);
-}
-
-function change() {
-  const c = story.change;
-  show('change', `
-    <h2 tabindex="-1">${c.ask}</h2>
-    ${c.names ? `<div class="names" role="group" aria-label="${c.ask}">${c.names.map((name) => `<button aria-pressed="false">${name}</button>`).join('')}</div>` : `<div class="answerer">${story.counted ? tray() : ''}${dial(c.scale, c.scale.start, c.ask, story.id === 'coffee' ? 'cup' : 'plain')}</div>`}
-    <p class="say" aria-live="polite"></p>
-    <button class="go">What should I remember?</button>`);
-  const names = page.querySelectorAll<HTMLButtonElement>('.names button');
-  const pick = (value: number) => {
-    names.forEach((b, i) => b.setAttribute('aria-pressed', String(i === value)));
-    const r = c.result(value);
-    moment.choice = value;
-    moment.t = r.t;
-    page.querySelector('.say')!.textContent = r.text;
-    fillTray(r.value);
-  };
-  if (c.names) {
-    names.forEach((b, i) => (b.onclick = () => pick(i)));
-    pick(c.scale.start);
-  } else bindDial(c.scale, pick);
-  go(keep);
-}
-
-function keep() {
-  const k = story.keep;
-  beat = CLOSED;
-  show('keep', `
-    <h2 tabindex="-1">${k.title}</h2>
-    <p class="say">${k.text}</p>
-    <p class="sources">From ${k.sources.map((s) => `<a href="${SOURCES[s].url}" target="_blank" rel="noopener">${SOURCES[s].cite}</a>`).join(' and ')}. A game for learning, not medical advice.</p>
-    <button class="go">Next question</button>`);
-  go(() => setStory(STORIES[(STORIES.indexOf(story) + 1) % STORIES.length]));
-}
-
-function list() {
-  const back = resume;
-  beat = CLOSED;
-  playTo = null;
-  show('list', `<h2 tabindex="-1">Pick a question</h2><ul>${STORIES.map((s) => `<li><button style="--dot:${s.paper}"${s === story ? ' aria-current="true"' : ''}>${s.title}</button></li>`).join('')}</ul>
-    <button class="go">Back</button>
-    <p class="sources">Body: <a href="https://dbarchive.biosciencedbc.jp/en/bodyparts3d/desc.html" target="_blank" rel="noopener">BodyParts3D</a>, © The Database Center for Life Science, licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Made smaller, with shorts, eyes and the outside of the lungs added.</p>`);
-  go(back);
-  page.querySelectorAll<HTMLButtonElement>('li button').forEach((b, i) => (b.onclick = () => setStory(STORIES[i])));
-}
-$('.all').onclick = list;
-
-const HEADER = 54;
-const room = { top: 0, bottom: innerHeight };
-const view = { x: CLOSED.view[0], y: CLOSED.view[1], far: CLOSED.view[2], turn: CLOSED.view[3] };
-const painted = Object.fromEntries(PARTS.map((p) => [p, 0])) as Record<Part, number>;
+const DAY = new THREE.Color(0xd3dcd8);
+const DUSK = new THREE.Color(0xdccfc6);
+const NIGHT = new THREE.Color(0x93a3ad);
+const paper = DAY.clone();
+const sky = new THREE.Color();
+const dye = new THREE.Color();
+const part = new THREE.Color();
+let beat = 0;
+let breath = 0;
 
 function draw(dt: number) {
-  const ease = calm.matches ? 1 : 1 - Math.exp(-dt * 2.6);
-  for (const [name, { opening, radius }] of cuts) {
-    opening.radius += ((beat.open.includes(name) ? radius : -0.35) - opening.radius) * ease;
-  }
-  for (const part of PARTS) {
-    const goal = beat.paint.includes(part) ? 1 : 0;
-    if (Math.abs(goal - painted[part]) < 0.002) continue;
-    painted[part] += (goal - painted[part]) * ease;
-    figure.paint(part, painted[part]);
-  }
-  for (const part of PARTS) figure.parts[part].visible = part !== 'bones' && !beat.lift?.includes(part);
-  const [x, y, far, turn] = beat.view;
-  view.x += (x - view.x) * ease;
-  view.y += (y - view.y) * ease;
-  view.far += (far - view.far) * ease;
-  view.turn += (turn - view.turn) * ease;
+  const { body } = life;
+  const v = vitals(body);
 
-  const w = innerWidth;
-  const h = innerHeight;
-  // The words take the left of a wide screen and the bottom of a tall one. The figure stands in the middle of the rest.
-  const bottom = wide.matches ? h : page.getBoundingClientRect().top + 30;
-  const top = wide.matches ? 0 : HEADER;
-  room.top += (top - room.top) * ease;
-  room.bottom += (bottom - room.bottom) * ease;
-  studio.camera.setViewOffset(w, h, wide.matches ? -w * 0.215 : 0, h / 2 - (room.top + room.bottom) / 2, w, h);
-  const far2 = (view.far * h) / Math.max(120, room.bottom - room.top);
+  // The clock runs fast for the body, but a heart and a breath keep the pace they have in life.
+  beat += (dt * v.hr) / 60;
+  breath += (dt * v.rr) / 60;
+  const running = body.runLeft > 0;
+  figure.live({ beat, breath: 0.5 - 0.5 * Math.cos(breath * Math.PI * 2), flush: Math.max(0, (v.shares.muscle - 0.2) / 0.5), asleep: body.asleep }, dt);
+
+  dye.setRGB(0, 0, 0);
+  let sum = 0;
+  for (const [color, amount] of life.blend()) {
+    dye.add(part.set(color).multiplyScalar(amount));
+    sum += amount;
+  }
+  if (sum > 1) stomach.color.copy(dye.multiplyScalar(1 / sum));
+  stomach.update(life.fill(), time, dt);
+  if (running) stomach.splash(dt * 3 * Math.sin(time * 14));
+  // A full bladder grows like a ball and comes up in front of the gut.
+  const swell = Math.cbrt(Math.max(30, body.bladder) / 100);
+  for (const mesh of [figure.parts.bladder, bladder.mesh]) {
+    mesh.scale.setScalar(swell);
+    mesh.position.set(0, 7.92 + 0.288 * swell, 1.05 + 0.3 * swell);
+  }
+  bladder.update(0.8, time, dt);
+  figure.wet(stomach.color, life.outflow(), time);
+  sip.update(time, dt);
+  // Urine comes in drops, quicker when the kidneys have more to do.
+  // The gut lies in front of the kidneys and the pancreas, so it moves aside to show them.
+  const aside = picked === 'kidneys' || picked === 'bladder' || picked === 'pancreas';
+  figure.parts.smallgut.visible = figure.parts.largegut.visible = !aside;
+  for (const d of drips) d.update(time * Math.min(4, 0.4 + body.urineRate * 0.5), dt);
+  for (const d of drips) d.mesh.visible = aside && picked !== 'pancreas';
+  for (const s of swarms) s.update(time, dt);
+
+  const ease = 1 - Math.exp(-dt * 3);
+  cup.scale.setScalar(cup.scale.x + ((pouring ? 1 : 0) - cup.scale.x) * (1 - Math.exp(-dt * 9)));
+  const open: Record<string, boolean> = {
+    throat: true,
+    body: true,
+    low: body.bladder > 150 || picked === 'bladder' || picked === 'kidneys',
+    thigh: running || picked === 'muscles',
+    calf: running || picked === 'muscles',
+    arm: running || picked === 'muscles',
+    head: body.caffBlood > 5 || body.asleep || body.sleepPressure > 0.6 || picked === 'brain',
+  };
+  for (const [name, { opening, radius }] of Object.entries(cuts)) opening.radius += ((open[name] ? radius : -0.35) - opening.radius) * ease;
+
+  const day = Math.cos(((v.hour - 13) / 24) * Math.PI * 2);
+  sky.copy(NIGHT).lerp(DUSK, THREE.MathUtils.smoothstep(day, -0.75, -0.1)).lerp(DAY, THREE.MathUtils.smoothstep(day, -0.1, 0.45));
+  paper.lerp(sky, 1 - Math.exp(-dt * 1.5));
+  studio.setPaper(paper);
+  document.documentElement.style.setProperty('--paper', `#${paper.getHexString()}`);
+
+  const glide = calm.matches ? 1 : 1 - Math.exp(-dt * 3.4);
+  for (const k of ['x', 'y', 'far', 'turn', 'tilt'] as const) view[k] += (goal[k] - view[k]) * glide;
+  const tall = innerWidth / innerHeight < 0.8;
+  const far = view.far * (tall ? 1.18 : 1);
   const eye = view.y + FEET;
-  studio.camera.position.set(view.x + Math.sin(view.turn) * far2, eye + far2 * 0.03, Math.cos(view.turn) * far2);
+  // The buttons take the bottom, so he stands a little higher than the middle.
+  studio.camera.setViewOffset(innerWidth, innerHeight, 0, innerHeight * (tall ? 0.07 : 0.045), innerWidth, innerHeight);
+  studio.camera.position.set(view.x + Math.sin(view.turn) * far, eye + far * view.tilt, Math.cos(view.turn) * far);
   studio.camera.lookAt(view.x, eye, 0);
+  figure.group.position.y = FEET + (running && !calm.matches ? 0.1 * Math.abs(Math.sin(time * 8)) : 0);
+
+  $('.clock').textContent = life.clock();
+  $('.run').setAttribute('aria-pressed', String(running));
+  $('.sleep').setAttribute('aria-pressed', String(body.asleep));
+  $('.sleep span').textContent = body.asleep ? 'Wake' : 'Sleep';
+  $('.restroom').hidden = body.bladder < 200;
+  if (picked) $('.organ .now').textContent = ORGANS[picked]!.now(body, v);
+  if (performance.now() > quiet) say.classList.remove('on');
 }
 
 let last = performance.now();
 function frame(now: number) {
   const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
   last = now;
-  if (playTo !== null) {
-    const next = Math.min(playTo, watched + dt / BEAT_SECONDS);
-    // Stop just before the next beat, so its words come only when the player asks for them.
-    seek(next >= playTo && playTo < story.beats.length ? playTo - 1e-4 : next);
-    if (next >= playTo) playTo = null;
+  time += dt;
+  if (speed < 0) {
+    pouring = null;
+    onTheWay.length = 0;
+    sip.set(false);
+    if (!life.rewind(-speed * dt)) tell('This is where his day began.', 2);
+  } else {
+    pourOn(dt);
+    const news = life.live(speed * dt);
+    if (news) tell(news);
   }
   draw(dt);
-  props?.update(moment, now / 1000, dt);
   studio.render();
   requestAnimationFrame(frame);
 }
 
 addEventListener('resize', studio.resize);
 studio.resize();
-setStory(story);
+if (import.meta.env.DEV) Object.assign(window, { life });
 document.body.classList.add('ready');
+tell('Give him something to drink. Hold the button to keep pouring.', 7);
 requestAnimationFrame(frame);

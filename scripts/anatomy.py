@@ -1,6 +1,8 @@
 """Builds public/body.glb from the BodyParts3D part-of set (CC BY 4.0, see docs/FACTS.md).
 
-blender -b --factory-startup -P scripts/anatomy.py -- <folder of FJ*.obj> <partof_element_parts.txt> public/body.glb
+blender -b --factory-startup -P scripts/anatomy.py -- <part-of FJ*.obj folder> <partof_element_parts.txt> <is-a FJ*.obj folder> public/body.glb
+
+The part-of set (partof_BP3D_4.0_obj_99.zip) has the organs, the is-a set (isa_BP3D_4.0_obj_99.zip) has the muscles.
 """
 import math
 import re
@@ -10,12 +12,12 @@ from pathlib import Path
 import bmesh
 import bpy
 
-obj_dir, table, out = sys.argv[sys.argv.index("--") + 1:]
+obj_dir, table, isa_dir, out = sys.argv[sys.argv.index("--") + 1:]
 
 VESSEL = r"arter|vein|vena|duct|biliary|tributar|branch|bronch|trunk"
 # name: (concepts, keep only parts matching, drop parts matching, triangle budget)
 GROUPS = {
-    "skin": (["skin"], None, None, 56000),
+    "skin": (["skin"], None, None, 90000),
     "brain": (["brain"], None, VESSEL + "|ventricle|aqueduct", 26000),
     "esophagus": (["esophagus"], None, None, 600),
     "stomach": (["stomach"], None, None, 1900),
@@ -27,7 +29,7 @@ GROUPS = {
     "kidneys": (["left kidney", "right kidney"], None, None, 4000),
     "bladder": (["urinary bladder"], None, None, 300),
     "heart": (["heart"], None, r"coronary|cardiac vein|branch|sinus", 14000),
-    "airway": (["trachea", "left lung", "right lung"], r"trachea|bronch", None, 9000),
+    "airway": (["trachea", "human body"], r"^trachea$|main bronchus", None, 5000),
     "arteries": (["human body"], r"aorta|carotid|subclavian|brachiocephalic trunk|iliac artery|femoral artery|popliteal|tibial artery|brachial artery|radial artery|ulnar artery|renal artery|axillary artery", r"valve|branch|sinus", 14000),
     "veins": (["human body"], r"vena cava|jugular|brachiocephalic vein|iliac vein|femoral vein|hepatic portal vein|superior mesenteric vein", r"valve", 9000),
     "bones": (["skeletal system"], None, r"costal cartilage$^", 60000),
@@ -87,6 +89,33 @@ for group, (names, keep, drop, budget) in GROUPS.items():
     fmt = lambda p: p and [round(c, 2) for c in p]
     print(f"{group}: {len(used)} parts, {before} tris -> {min(before, budget)}, {fmt(lo)} {fmt(hi)}")
 
+LIMB = re.compile(
+    r"^(?!.*(artery|vein|branch|nerve)).*(rectus femoris|vastus|sartorius|gracilis|adductor longus|adductor magnus|tensor fasciae latae|iliotibial"
+    r"|gastrocnemius|soleus|tibialis anterior|fibularis longus|extensor digitorum longus|calcaneal tendon|(left|right) patella$|deltoid|biceps brachii"
+    r"|brachialis|triceps brachii|brachioradialis|semitendinosus|semimembranosus|biceps femoris|extensor carpi radialis longus|flexor carpi radialis"
+    r"|pronator teres|palmaris longus|coracobrachialis)", re.I)
+MUSCLE_BUDGET = 46000
+limbs = bmesh.new()
+for path in sorted(Path(isa_dir).glob("FJ*.obj")):
+    with path.open(encoding="utf8", errors="replace") as head:
+        title = next((line.split(":", 1)[1].strip() for line in head if line.startswith("# English name")), "")
+    if not LIMB.match(title):
+        continue
+    _, verts, faces = read(path)
+    made = [limbs.verts.new(v) for v in verts]
+    for f in faces:
+        if len(set(f)) == len(f):
+            try:
+                limbs.faces.new([made[i] for i in f])
+            except ValueError:
+                pass
+mesh = bpy.data.meshes.new("muscles")
+limbs.to_mesh(mesh)
+ob = bpy.data.objects.new("muscles", mesh)
+bpy.context.collection.objects.link(ob)
+print("muscles", len(mesh.polygons))
+ob.modifiers.new("less", "DECIMATE").ratio = min(1, MUSCLE_BUDGET / len(mesh.polygons))
+
 lungs = bmesh.new()
 for lobe in LOBES:
     tree = bmesh.new()
@@ -143,7 +172,7 @@ def ring(points, z, inside):
     return out
 def outline(z, side, cx, cy):
     pts = [(v.co.x - cx, v.co.y - cy) for v in skin_bm.verts if abs(v.co.z - z) < 0.12 and abs(v.co.x) < 1.62 and (side == 0 or v.co.x * side > 0.02)]
-    support = ring(pts, z, 0.07)
+    support = ring(pts, z, 0.11)
     # Support distances to points: walk the envelope of the tangent lines.
     out = []
     for k in range(spokes):
@@ -189,5 +218,53 @@ open_bm.to_mesh(sewn)
 thin = cut.modifiers.new("less", "DECIMATE")
 thin.ratio = 0.3
 
+def settle(name, *steps):
+    """Apply modifiers in order, given as (type, settings)."""
+    ob = bpy.data.objects[name]
+    for kind, settings in steps:
+        mod = ob.modifiers.new(kind, kind)
+        for key, value in settings.items():
+            setattr(mod, key, value)
+    bpy.context.view_layer.update()
+    ob.data = bpy.data.meshes.new_from_object(ob.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    ob.modifiers.clear()
+
+
+# The liver comes as nine blocks with gaps between them. One skin over all of them looks like a liver.
+for name in bpy.data.objects.keys():
+    settle(name)
+settle("liver", ("REMESH", {"mode": "VOXEL", "voxel_size": 0.028}), ("SMOOTH", {"iterations": 12}), ("DECIMATE", {"ratio": 0.2}))
+settle("lungs", ("SMOOTH", {"iterations": 10}))
+for name in ("stomach", "esophagus", "bladder", "kidneys"):
+    settle(name, ("SUBSURF", {"levels": 1}))
+
+# Soft shadows in the folds, kept as one shade for each point.
+scene = bpy.context.scene
+scene.render.engine = "CYCLES"
+scene.cycles.samples = 48
+scene.world = bpy.data.worlds.new("sky")
+scene.world.light_settings.distance = 1.6
+for ob in bpy.data.objects:
+    for face in ob.data.polygons:
+        face.use_smooth = True
+    ob.data.materials.append(bpy.data.materials.new(ob.name))
+    ob.data.color_attributes.new("shade", "FLOAT_COLOR", "POINT")
+    ob.data.color_attributes.active_color_index = 0
+HIDDEN = {"skin": {"shorts"}, "shorts": {"skin"}}
+for ob in bpy.data.objects:
+    outside = ob.name in HIDDEN
+    # The skin must not shade the organs, they are only seen where it is open.
+    for other in bpy.data.objects:
+        other.hide_render = other is not ob and (outside or other.name in HIDDEN or other.name == "bones")
+    bpy.ops.object.select_all(action="DESELECT")
+    ob.select_set(True)
+    bpy.context.view_layer.objects.active = ob
+    bpy.ops.object.bake(type="AO", target="VERTEX_COLORS")
+    shades = sorted(c.color[0] for c in ob.data.color_attributes["shade"].data)
+    print("shade", ob.name, len(ob.data.polygons), [round(shades[int(len(shades) * q)], 2) for q in (0.05, 0.5, 0.95)])
+    ob.data.materials.clear()
+bpy.data.objects.remove(bpy.data.objects["bones"])
+
 bpy.ops.export_scene.gltf(filepath=out, export_format="GLB", export_apply=True, export_normals=False,
-                          export_texcoords=False, export_materials="NONE", export_yup=True)
+                          export_texcoords=False, export_materials="NONE", export_yup=True,
+                          export_vertex_color="ACTIVE", export_active_vertex_color_when_no_material=True)

@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import type { Figure } from './figure.ts';
 
-const COUNT = 100;
 export type At = [number, number, number];
 export const spot = (...p: At) => new THREE.Vector3(...p);
 export const road = (...p: At[]) => new THREE.CatmullRomCurve3(p.map((q) => spot(...q)), false, 'centripetal');
@@ -21,11 +20,8 @@ export const LOOPS = {
     road(HEART, [0.15, 13, 0.9], [0.1, 12, 0.6], [0.05, 10.7, 0.9], [0.62, 10.35, 1], [0.1, 10.1, 1], [-0.2, 11, 1], [-0.1, 12, 1.1], HEART),
     road(HEART, [0.15, 13, 0.9], [0.1, 12, 0.6], [0.05, 10.7, 0.9], [-0.62, 10.35, 1], [-0.3, 9.4, 1.5], [0.4, 9.2, 1.6], [-0.4, 10.9, 1.3], [-0.1, 12, 1.1], HEART),
   ],
-  legs: [1, -1].map((s) =>
-    road(HEART, [0.15, 13, 0.9], [0.05, 10.7, 0.9], [s * 0.4, 8.6, 1.1], [s * 0.85, 6.8, 1.45], [s * 0.95, 5, 1.3], [s * 0.95, 3, 0.9], [s * 0.85, 1.6, 0.8], [s * 0.75, 3.4, 1.1], [s * 0.7, 5.4, 1.4], [s * 0.6, 7.2, 1.4], [s * 0.2, 8.8, 1.2], [-0.1, 11.2, 1.1], HEART),
-  ),
 };
-export const GULLET = road([0, 14.72, 1.75], [0, 14.5, 1.1], [0.02, 13.8, 0.75], [0.05, 12.4, 0.8], [0.15, 11.4, 1.1], [0.55, 11.1, 1.4]);
+export const GULLET = road([0.4, 14.83, 2.2], [0.18, 14.86, 2.04], [0.01, 14.7, 1.72], [0, 14.5, 1.1], [0.02, 13.8, 0.75], [0.05, 12.4, 0.8], [0.15, 11.4, 1.1], [0.55, 11.1, 1.4]);
 const ALL = [...LOOPS.brain, ...LOOPS.belly];
 
 // Moves goal along a way round the body. Every grain has its own place and pace on it.
@@ -35,23 +31,22 @@ export function ride(goal: THREE.Vector3, i: number, now: number, loops = ALL, p
   goal.y += 0.22 * (chance(i, 11) - 0.5);
 }
 
-// 100 grains. place sets where grain i wants to be and returns its size, so a grain depends only on the moment, and time can be dragged both ways.
+// place sets where grain i wants to be and returns its size, 0 to 1. It must depend only on the moment, so time can run both ways.
 export function createSwarm(
   figure: Figure,
-  look: { color: number; radius?: number; spiky?: boolean; throughSkin?: boolean },
+  look: { color: number; count: number; radius: number; enter?: THREE.Vector3 },
   place: (i: number, goal: THREE.Vector3) => number,
 ) {
-  const r = look.radius ?? 0.062;
   const mesh = new THREE.InstancedMesh(
-    look.spiky ? new THREE.IcosahedronGeometry(r, 0) : new THREE.SphereGeometry(r, 14, 10),
-    new THREE.MeshStandardMaterial({ color: look.color, roughness: 0.35, depthTest: false, transparent: true, flatShading: look.spiky ?? false }),
-    COUNT,
+    new THREE.SphereGeometry(look.radius, 12, 8),
+    new THREE.MeshStandardMaterial({ color: look.color, roughness: 0.35, depthTest: false, transparent: true }),
+    look.count,
   );
   mesh.renderOrder = 10;
   mesh.frustumCulled = false;
   figure.group.add(mesh);
 
-  const grains = Array.from({ length: COUNT }, () => ({ at: spot(0, 14.72, 1.75), size: 0 }));
+  const grains = Array.from({ length: look.count }, () => ({ at: spot(0, 14.72, 1.75), size: 0 }));
   const goal = new THREE.Vector3();
   const m = new THREE.Matrix4();
   return {
@@ -59,21 +54,16 @@ export function createSwarm(
       const follow = 1 - Math.exp(-dt * 5);
       grains.forEach((g, i) => {
         let size = place(i, goal);
+        if (size > 0 && g.size < 0.01 && look.enter) g.at.copy(look.enter);
         // A grain that waits still moves a little.
         goal.y += 0.03 * Math.sin(now * 1.7 + i);
         g.at.lerp(goal, follow);
-        if (!look.throughSkin && !figure.isOpen(g.at)) size = 0;
+        if (!figure.isOpen(g.at)) size = 0;
         g.size += (size - g.size) * follow;
         m.makeScale(g.size, g.size, g.size).setPosition(g.at);
         mesh.setMatrixAt(i, m);
       });
       mesh.instanceMatrix.needsUpdate = true;
-    },
-    remove() {
-      mesh.removeFromParent();
-      mesh.geometry.dispose();
-      mesh.material.dispose();
-      mesh.dispose();
     },
   };
 }

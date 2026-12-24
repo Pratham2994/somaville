@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 export interface Studio {
   scene: THREE.Scene;
@@ -17,9 +18,13 @@ export function createStudio(canvas: HTMLCanvasElement): Studio {
   const scene = new THREE.Scene();
   const background = new THREE.Color();
   scene.background = background;
+  // Something soft for wet organs to reflect.
+  const light = new THREE.PMREMGenerator(renderer);
+  scene.environment = light.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environmentIntensity = 0.42;
   const camera = new THREE.PerspectiveCamera(24, 1, 1, 200);
 
-  const key = new THREE.DirectionalLight(0xfff4e2, 2.6);
+  const key = new THREE.DirectionalLight(0xfff3e4, 1.75);
   key.position.set(-14, 26, 20);
   key.target.position.set(0, 9, 0);
   key.castShadow = true;
@@ -28,10 +33,10 @@ export function createStudio(canvas: HTMLCanvasElement): Studio {
   key.shadow.bias = -0.0006;
   key.shadow.normalBias = 0.04;
   Object.assign(key.shadow.camera, { left: -11, right: 11, top: 12, bottom: -12, near: 5, far: 70 });
-  const fill = new THREE.HemisphereLight(0xffffff, 0xffffff, 1.5);
+  const fill = new THREE.HemisphereLight(0xffffff, 0xffffff, 0.5);
   scene.add(key, key.target, fill);
 
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(200, 200).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ opacity: 0.22 }));
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(200, 200).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ opacity: 0.16 }));
   floor.receiveShadow = true;
   scene.add(floor);
 
