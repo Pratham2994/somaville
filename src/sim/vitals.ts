@@ -1,0 +1,141 @@
+import { circAlert, caffeineBlock, circTemp, hourOfDay, vaccineImmunity, DAY, type Body } from './body.ts';
+import { naturalImmunity } from './flu.ts';
+
+export type Route = 'muscle' | 'heart' | 'brain' | 'skin' | 'kidney' | 'gi' | 'other';
+
+// mL/min at rest, mild exercise, maximal exercise (OpenStax A&P 2e, table 20.3).
+const FLOW: Record<Route, [number, number, number]> = {
+  muscle: [1200, 4500, 12500],
+  heart: [250, 350, 750],
+  brain: [750, 750, 750],
+  skin: [500, 1500, 1900],
+  kidney: [1100, 900, 600],
+  gi: [1400, 1100, 600],
+  other: [600, 400, 400],
+};
+
+export const ROUTES = Object.keys(FLOW) as Route[];
+
+export interface Vitals {
+  day: number;
+  hour: number;
+  hr: number;
+  rr: number;
+  sv: number;
+  co: number;
+  flows: Record<Route, number>;
+  shares: Record<Route, number>;
+  spo2: number;
+  temp: number;
+  fever: number;
+  glucose: number;
+  insulin: number;
+  glycogen: number;
+  caffeine: number;
+  block: number;
+  sleepPressure: number;
+  feel: number;
+  perform: number;
+  awakeHours: number;
+  bac: number;
+  lactate: number;
+  bladder: number;
+  urineRate: number;
+  urineDark: number;
+  hydration: number;
+  stomachFill: number;
+  stomachPh: number;
+  digest: number;
+  gutActivity: number;
+  melatonin: number;
+  virusLog: number;
+  cytokine: number;
+  immunity: number;
+}
+
+const clamp = (x: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, x));
+
+function lerpFlow(r: Route, e: number): number {
+  const [a, m, x] = FLOW[r];
+  return e < 0.5 ? a + (m - a) * (e / 0.5) : m + (x - m) * ((e - 0.5) / 0.5);
+}
+
+function bacFromHours(h: number): number {
+  if (h <= 12) return 0;
+  if (h <= 17) return ((h - 12) / 5) * 0.05;
+  return Math.min(0.14, 0.05 + (h - 17) * 0.0071);
+}
+
+export function vitals(b: Body): Vitals {
+  const hour = hourOfDay(b.t);
+  const e = b.exertion;
+  const circ = circTemp(hour);
+  const fever = Math.max(b.temp - circ, 0);
+  const block = caffeineBlock(b.caffBlood);
+  const st = b.stomach;
+  const solids = st.carb + st.fat + st.prot;
+  const digest = clamp((solids + b.si) / 150);
+
+  const sv = 72 + 58 * e;
+  const co = (b.hr * sv) / 1000;
+
+  const raw = {} as Record<Route, number>;
+  for (const r of ROUTES) raw[r] = lerpFlow(r, e);
+  raw.skin += 600 * fever;
+  raw.gi *= 1 + 0.5 * digest;
+  const sum = ROUTES.reduce((s, r) => s + raw[r], 0);
+  const flows = {} as Record<Route, number>;
+  const shares = {} as Record<Route, number>;
+  for (const r of ROUTES) {
+    shares[r] = raw[r] / sum;
+    flows[r] = shares[r] * co * 1000;
+  }
+
+  const c = circAlert(hour);
+  const sleepy = b.sleepPressure * (1 - 0.75 * block);
+  const feel = clamp(0.85 + 0.18 * c - 0.7 * sleepy - 0.3 * (b.flu?.cytokine ?? 0));
+  const perform = clamp(
+    0.95 + 0.1 * c - 0.85 * b.sleepPressure * (1 - 0.25 * block) - 0.015 * (b.lactate - 1) - 0.25 * (b.flu?.cytokine ?? 0) - 0.00008 * Math.max(-b.waterExcess, 0),
+  );
+  const awakeHours = b.asleep ? 0 : b.awakeMin / 60;
+
+  const urine = b.urineRate;
+  const melatonin = b.asleep ? 1 : clamp((hour >= 12 ? hour - 20.5 : hour + 3.5) / 2);
+
+  return {
+    day: Math.floor(b.t / DAY),
+    hour,
+    hr: b.hr,
+    rr: b.rr,
+    sv,
+    co,
+    flows,
+    shares,
+    spo2: 98 - 2.5 * (b.flu?.cytokine ?? 0) ** 2,
+    temp: b.temp,
+    fever,
+    glucose: b.glucose,
+    insulin: b.insulin,
+    glycogen: b.liverGlycogen,
+    caffeine: b.caffBlood,
+    block,
+    sleepPressure: b.sleepPressure,
+    feel,
+    perform,
+    awakeHours,
+    bac: bacFromHours(awakeHours),
+    lactate: b.lactate,
+    bladder: b.bladder,
+    urineRate: urine,
+    urineDark: clamp(1.2 - 0.8 * urine),
+    hydration: clamp(0.5 + b.waterExcess / 2000),
+    stomachFill: clamp((solids + st.water * 0.5) / 400),
+    stomachPh: 1.8 + 3.2 * clamp(solids / 120),
+    digest,
+    gutActivity: clamp((b.gutCarb + b.si * 0.3) / 60),
+    melatonin,
+    virusLog: b.flu && b.flu.V > 0 ? Math.log10(Math.max(b.flu.V, 0.1)) : -1,
+    cytokine: b.flu?.cytokine ?? 0,
+    immunity: Math.max(b.flu ? naturalImmunity((b.t - b.fluStart) / DAY) : 0, vaccineImmunity(b)),
+  };
+}
