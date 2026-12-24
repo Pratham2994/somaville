@@ -175,7 +175,7 @@ function act(id: Exclude<Action, 'meal'>) {
     case 'restroom':
       sim.useRestroom(body);
       warned.delete('bladder');
-      toast('Empty. The kidneys start to fill it again at once, about 1 mL a minute.');
+      toast('Empty. The kidneys start to fill it again at once, about 1 mL a minute at rest.');
       break;
     case 'flu':
       sim.catchFlu(body);

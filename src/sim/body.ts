@@ -81,7 +81,7 @@ export function newBody(startHour = 7, sleepPressure = 0.1): Body {
   return {
     t: startHour * 60,
     asleep: false,
-    awakeMin: 60,
+    awakeMin: (((startHour - 7) % 24) + 24) % 24 * 60,
     sleepRun: 0,
     sleepPressure,
     caffGut: 0,
@@ -96,7 +96,7 @@ export function newBody(startHour = 7, sleepPressure = 0.1): Body {
     exertion: 0,
     exertionHeat: 0,
     runLeft: 0,
-    hr: 68,
+    hr: 72,
     rr: 14,
     lactate: 1,
     temp: circTemp(h),
@@ -175,7 +175,7 @@ export function step(b: Body, dt: number): void {
   b.temp += (tempGoal - b.temp) * decay(1 / 35, dt);
   const fever = Math.max(b.temp - circ, 0);
 
-  const base = (b.asleep ? 54 : 68) + 4 * block;
+  const base = (b.asleep ? 54 : 72) + 4 * block;
   const hrGoal = base + (190 - base) * b.exertion + 8.5 * fever + 0.008 * Math.max(-b.waterExcess, 0);
   b.hr += (hrGoal - b.hr) * decay(hrGoal > b.hr ? 1 / 0.5 : 1 / 2.5, dt);
   const rrGoal = (b.asleep ? 12 : 14) + 30 * b.exertion + 2 * fever + 0.8 * (b.lactate - 1);

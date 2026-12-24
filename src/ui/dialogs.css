@@ -151,3 +151,9 @@ dialog.intro {
 .sources li {
   padding: 3px 0;
 }
+
+.intro p.fine {
+  margin-top: 0.6rem;
+  font-size: 0.8125rem;
+  color: var(--dim, #8fa9b3);
+}

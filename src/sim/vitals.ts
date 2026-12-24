@@ -61,10 +61,10 @@ function lerpFlow(r: Route, e: number): number {
   return e < 0.5 ? a + (m - a) * (e / 0.5) : m + (x - m) * ((e - 0.5) / 0.5);
 }
 
+// Only the two published points (17 h is about 0.05, 24 h about 0.10) are used; nothing is shown outside them.
 function bacFromHours(h: number): number {
-  if (h <= 12) return 0;
-  if (h <= 17) return ((h - 12) / 5) * 0.05;
-  return Math.min(0.14, 0.05 + (h - 17) * 0.0071);
+  if (h < 17) return 0;
+  return Math.min(0.1, 0.05 + ((h - 17) / 7) * 0.05);
 }
 
 export function vitals(b: Body): Vitals {
@@ -84,13 +84,15 @@ export function vitals(b: Body): Vitals {
   for (const r of ROUTES) raw[r] = lerpFlow(r, e);
   raw.skin += 600 * fever;
   raw.gi *= 1 + 0.5 * digest;
-  const sum = ROUTES.reduce((s, r) => s + raw[r], 0);
+  // The brain keeps its own 750 mL/min; the other organs share what is left (OpenStax table 20.3).
+  const coMl = co * 1000;
+  const others = ROUTES.filter((r) => r !== 'brain');
+  const otherSum = others.reduce((s, r) => s + raw[r], 0);
   const flows = {} as Record<Route, number>;
   const shares = {} as Record<Route, number>;
-  for (const r of ROUTES) {
-    shares[r] = raw[r] / sum;
-    flows[r] = shares[r] * co * 1000;
-  }
+  flows.brain = Math.min(750, coMl * 0.5);
+  for (const r of others) flows[r] = (raw[r] / otherSum) * (coMl - flows.brain);
+  for (const r of ROUTES) shares[r] = flows[r] / coMl;
 
   const c = circAlert(hour);
   const sleepy = b.sleepPressure * (1 - 0.75 * block);
@@ -132,7 +134,7 @@ export function vitals(b: Body): Vitals {
     urineDark: clamp(1.2 - 0.8 * urine),
     hydration: clamp(0.5 + b.waterExcess / 2000),
     stomachFill: clamp((solids + st.water * 0.5) / 400),
-    stomachPh: 1.8 + 3.2 * clamp(solids / 120),
+    stomachPh: 1.8 + 1.7 * clamp(solids / 120),
     digest,
     gutActivity: clamp((b.gutCarb + b.si * 0.3) / 60),
     melatonin,

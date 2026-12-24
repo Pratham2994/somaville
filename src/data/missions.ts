@@ -171,7 +171,7 @@ export const MISSIONS: Mission[] = [
       { text: 'Reach 14:00', done: ({ b, s }) => b.t - s.startT >= 7 * 60 },
     ],
     debrief({ b, s }) {
-      const toBed = (23 - hourOfDay(b.t)) * 60;
+      const toBed = ((23 - hourOfDay(b.t) + 24) % 24) * 60;
       const left = (b.caffBlood + b.caffGut) * 0.5 ** (toBed / 300);
       return [
         { label: 'Most caffeine in the blood', value: `${Math.round(s.caffeine.value)} mg`, note: `At ${clock(s.caffeine.t)}, ${mins(s.firstCoffeeT ?? s.startT, s.caffeine.t)} after the first cup.` },
@@ -203,7 +203,7 @@ export const MISSIONS: Mission[] = [
         { label: 'Highest blood sugar', value: `${Math.round(s.glucose.value)} mg/dL`, note: 'Healthy adults in studies reach about 126 to 143.' },
         { label: 'Time to the top', value: mins(from, s.glucose.t), note: 'Studies of mixed meals find 45 to 70 minutes. Juice is quicker here.' },
         { label: 'Back under 100', value: mins(from, s.glucoseBackT ?? s.glucose.t), note: 'Insulin told muscle, fat and liver to take the sugar in.' },
-        { label: '3 hours after', value: `${Math.round(v.glucose)} mg/dL`, note: 'Inside the healthy band of 70 to 100.' },
+        { label: '3 hours after', value: `${Math.round(v.glucose)} mg/dL`, note: v.glucose <= 100 ? 'Inside the healthy band of 70 to 100.' : 'Still a little high. Give it more time.' },
       ];
     },
     facts: [
@@ -226,7 +226,7 @@ export const MISSIONS: Mission[] = [
       { label: 'Top heart rate', value: `${Math.round(s.hr)} bpm`, note: 'It drops fast when you stop, then slowly settles.' },
       { label: 'Blood pumped', value: `${(s.co / s.restCo).toFixed(1)} times rest`, note: 'Most adults reach 4 to 5 times rest in hard exercise.' },
       { label: 'Blood going to muscle', value: pct(s.muscle), note: `It was ${pct(s.restMuscle)} before the run.` },
-      { label: 'Highest lactate', value: `${s.lactate.toFixed(1)} mmol/L`, note: 'It builds up when muscles need energy faster than oxygen can supply it.' },
+      { label: 'Highest lactate', value: `${s.lactate.toFixed(1)} mmol/L`, note: 'In a hard run muscles burn sugar very fast, and lactate builds up. It is a fuel too, not just a waste.' },
     ],
     facts: [
       { text: 'Creatine phosphate, the quickest muscle fuel, is gone after about 15 seconds.', source: 'muscle' },
@@ -245,7 +245,7 @@ export const MISSIONS: Mission[] = [
       { text: 'Stay awake past 02:00', done: ({ b, s }) => !s.slept && b.t - s.startT >= 4 * 60 },
       { text: 'Stay awake until 07:00', done: ({ b, s }) => !s.slept && b.t - s.startT >= 9 * 60 },
     ],
-    failed: ({ s }) => (s.slept ? 'You slept. That was the healthy choice, but the mission is over.' : null),
+    failed: ({ s }) => (s.slept ? 'You slept, so this mission is over. Try it again to see the full night.' : null),
     debrief: ({ v, s }) => [
       { label: 'Time awake', value: `${Math.round(v.awakeHours)} hours`, note: `Like roughly ${v.bac.toFixed(2)}% blood alcohol for your reactions.` },
       { label: 'Lowest performance', value: pct(s.lowPerform), note: `You felt ${pct(v.feel)} awake at the end.` },
@@ -307,7 +307,7 @@ export const MISSIONS: Mission[] = [
     },
     facts: [
       { text: 'Antibodies need about 2 weeks after a flu shot to protect you.', source: 'fluShot' },
-      { text: 'The second meeting with a germ gets a faster, stronger response. A vaccine is a safe first meeting.', source: 'tCells' },
+      { text: 'The second meeting with a germ gets a faster, stronger response. A vaccine is a practice meeting.', source: 'tCells' },
     ],
   },
 ];

@@ -18,7 +18,7 @@ Every number the game shows comes from here, or is marked as a game choice. "Che
 | Only about 2 percent of T-cell precursors leave the thymus as working T cells | | checked | OpenStax 21.3 https://openstax.org/books/anatomy-and-physiology-2e/pages/21-3-the-adaptive-immune-response-t-lymphocytes-and-their-functional-types |
 | Second exposure to a germ gets a faster, stronger response | | checked | same page |
 
-The game computes heart output as about 7,500 L per day from 5.25 L/min. OpenStax 19.1 quotes 14,000 L per day, which does not match its own cardiac output, so the game does not use it.
+The game rests at 72 bpm and 72 mL, so about 5.2 L/min and about 7,500 L per day. OpenStax 19.1 quotes 14,000 L per day, which does not match its own cardiac output, so the game does not use it.
 
 ## Lungs
 
@@ -34,7 +34,7 @@ The game computes heart output as about 7,500 L per day from 5.25 L/min. OpenSta
 |---|---|---|---|
 | Stomach empties 2 to 4 hours after a meal; fatty food can stay 6 hours or more; full digestion takes 24 to 72 hours | | checked | OpenStax 23.4 https://openstax.org/books/anatomy-and-physiology-2e/pages/23-4-the-stomach |
 | Stomach lining is replaced every 3 to 6 days | | checked | same page |
-| Stomach pH | about 1.5 to 3.5 | soft | Wikipedia "Gastric acid" and others |
+| Stomach pH | about 1.5 to 3.5; the game rises from 1.8 to 3.5 as food arrives (food really does buffer the acid, but the exact curve is a game choice) | soft | Wikipedia "Gastric acid" and others |
 | Small intestine about 3 m long in a living person (twice that in a cadaver), chyme leaves it in 3 to 5 hours; food stays in the large intestine 12 to 24 hours | | checked | OpenStax 23.5 https://openstax.org/books/anatomy-and-physiology-2e/pages/23-5-the-small-and-large-intestines |
 | Gut surface about 32 square metres, about half a badminton court (old textbooks said a tennis court, 260 to 300) | | checked | Helander and Fändriks 2014 https://pubmed.ncbi.nlm.nih.gov/24694282/ |
 | Liver makes about 1 L of bile a day; gallbladder concentrates it up to 10 times; liver gets about 1500 mL of blood per minute; hepatic portal vein brings blood from the gut | | checked | OpenStax 23.6 https://openstax.org/books/anatomy-and-physiology-2e/pages/23-6-accessory-organs-in-digestion-the-liver-pancreas-and-gallbladder |
@@ -70,6 +70,7 @@ The game computes heart output as about 7,500 L per day from 5.25 L/min. OpenSta
 | Fact | Value | Status | Source |
 |---|---|---|---|
 | Creatine phosphate gives about 15 seconds of muscle energy, then other fuel is needed | | checked | OpenStax 10.3 https://openstax.org/books/anatomy-and-physiology-2e/pages/10-3-muscle-fiber-contraction-and-relaxation |
+| Lactate forms in muscle even when oxygen is plentiful, and it is also a fuel. It is not the acid, and it does not cause next-day soreness | | checked | https://pubmed.ncbi.nlm.nih.gov/29322250/ |
 | Rigor mortis happens because with no ATP the muscle heads cannot let go | | checked | same page |
 
 ## Flu

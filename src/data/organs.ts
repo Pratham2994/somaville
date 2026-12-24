@@ -71,7 +71,7 @@ export const ORGANS: Record<OrganId, Organ> = {
       { text: 'In hard exercise the heart pumps 4 to 5 times more blood than at rest. In top athletes it is 7 to 8 times.', source: 'cardiac' },
       { text: 'The left side has a much thicker wall than the right, because it pushes blood round the long loop.', source: 'heart' },
       { text: 'At rest, one trip round the body takes about a minute.', source: 'cardiac' },
-      { text: 'At a resting pace, your heart moves about 7,500 litres of blood in a day.', source: 'cardiac' },
+      { text: 'At a resting pace, your heart moves about 7,500 litres of blood in a day (worked out from 5 litres a minute).', source: 'cardiac' },
     ],
     simplified: 'This is one average adult. Your own resting and top heart rates depend on age, fitness and genes.',
     readouts: (v) => [
@@ -168,7 +168,7 @@ export const ORGANS: Record<OrganId, Organ> = {
     readouts: (v) => [
       { label: 'Share of blood', value: pct(v.shares.kidney), unit: '%' },
       { label: 'Making urine', value: v.urineRate.toFixed(1), unit: 'mL/min' },
-      { label: 'Filtering (usual)', value: 'about 125', unit: 'mL/min' },
+      { label: 'Filtering (usual)', value: 'about 105 to 125', unit: 'mL/min' },
     ],
   },
   bladder: {
@@ -190,16 +190,16 @@ export const ORGANS: Record<OrganId, Organ> = {
     cityName: 'Power Grid',
     realName: 'Muscles',
     inCity: 'The grid sleeps until you move. Then it pulls in most of the blood and lights up.',
-    inLife: 'Muscles turn sugar and fat into movement and heat. In a hard run they need more energy than oxygen can supply, and lactate builds up.',
+    inLife: 'Muscles turn sugar and fat into movement and heat. In a hard run they burn sugar very fast, and lactate builds up.',
     facts: [
       { text: 'At rest, muscles get about 1.2 litres of blood a minute. In the hardest exercise it is about 12.5 litres.', source: 'flow' },
       { text: 'Their quickest fuel, creatine phosphate, lasts about 15 seconds. Then they need another one.', source: 'muscle' },
       { text: 'Muscles need energy to let go as well as to pull. That is why a body goes stiff after death.', source: 'muscle' },
     ],
-    simplified: '"Muscle acid" is the everyday name for lactate. Lactate is also a fuel, and it does not cause the soreness you feel the next day.',
+    simplified: 'People often call lactate "muscle acid", but lactate is not the acid, and it is also a fuel. It does not cause the soreness you feel the next day.',
     readouts: (v) => [
       { label: 'Share of blood', value: pct(v.shares.muscle), unit: '%' },
-      { label: 'Muscle acid (lactate)', value: v.lactate.toFixed(1), unit: 'mmol/L' },
+      { label: 'Lactate', value: v.lactate.toFixed(1), unit: 'mmol/L' },
     ],
   },
   marrow: {
@@ -214,7 +214,7 @@ export const ORGANS: Record<OrganId, Organ> = {
     ],
     simplified: 'The factory runs at one fixed speed here. A real one speeds up after blood loss or at high altitude.',
     readouts: () => [
-      { label: 'Red cells made (usual)', value: '2 million', unit: 'per second' },
+      { label: 'Red cells made (usual)', value: 'over 2 million', unit: 'per second' },
       { label: 'Red cell life (usual)', value: 'up to 120', unit: 'days' },
     ],
   },
@@ -246,7 +246,7 @@ export const ORGANS: Record<OrganId, Organ> = {
       { text: 'Each degree C of fever adds about 8.5 beats a minute to your heart rate.', source: 'fever' },
       { text: 'A flu fever usually lasts 3 to 4 days.', source: 'fluSymptoms' },
     ],
-    simplified: 'The game has no weather. Real skin also reacts to hot and cold air, clothes and wind.',
+    simplified: 'Flu fever is shorter in the game than in life. The game has no weather. Real skin also reacts to hot and cold air, clothes and wind.',
     readouts: (v) => [
       { label: 'Core temperature', value: v.temp.toFixed(1), unit: '°C' },
       { label: 'Above normal', value: v.fever.toFixed(1), unit: '°C' },

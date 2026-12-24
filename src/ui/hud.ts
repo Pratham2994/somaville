@@ -106,7 +106,7 @@ export function createVitals(root: HTMLElement, onSource: () => void) {
       }
       hides.hidden = hidden < 0.02;
       setText(hides, `Caffeine hides about ${pct(hidden)} points of tiredness.`);
-      awake.hidden = v.awakeHours <= 12;
+      awake.hidden = v.bac <= 0;
       setText(awakeText, `Awake ${Math.floor(v.awakeHours)} h: like roughly ${v.bac.toFixed(2)}% blood alcohol.`);
     },
   };

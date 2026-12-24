@@ -60,6 +60,7 @@ export function openIntro(root: HTMLElement, onStart: () => void, onFree: () => 
   const el = open(root, 'intro', 'Welcome', `
     <h1>Somaville</h1>
     <p>Your body is a city that never closes. Give it coffee, a meal, a run or the flu, and find out why it reacts.</p>
+    <p class="fine">A game for learning, not medical advice.</p>
     <div class="buttons"><button class="button primary start" autofocus>Start with a coffee</button><button class="link free">Free play</button></div>`, onFree);
   choose(el, '.start', onStart);
   choose(el, '.free', onFree);
@@ -91,7 +92,7 @@ export function openDebrief(root: HTMLElement, m: Mission, c: Context, onNext: (
 export function openSources(root: HTMLElement) {
   const el = open(root, 'sources', 'All sources', `${CLOSE}
     <h2>All sources</h2>
-    <p>Every number comes from these pages or from the body model that runs on them. A few are choices made for the game: caffeine per cup (95 mg), how strongly it hides tiredness, the length of the run, the first dose of flu and how well the vaccine works. Virus load counts infectious units per mL of nose fluid.</p>
+    <p>Every number comes from these pages or from the body model that runs on them. A few are choices made for the game: caffeine per cup (95 mg), how strongly it hides tiredness, the length of the run, the scores "Feels awake", "Actually performing", alarm signals and defence readiness, the first dose of flu and how well the vaccine works. Virus load counts infectious units per mL of nose fluid.</p>
     <p>Somaville is for learning. It is not medical advice.</p>
     <ol>${SOURCE_IDS.map((id) => `<li><a href="${SOURCES[id].url}" target="_blank" rel="noopener">${SOURCES[id].cite}</a></li>`).join('')}</ol>`);
   get(el, '.close').onclick = () => el.close();
