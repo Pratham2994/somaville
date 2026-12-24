@@ -1,4 +1,4 @@
-import { advance, eat, goToSleep, hourOfDay, newBody, startRun, useRestroom, wake, type Body } from '../sim/body.ts';
+import { advance, catchFlu, eat, goToSleep, hourOfDay, newBody, startRun, useRestroom, wake, type Body } from '../sim/body.ts';
 import { vitals, type Vitals } from '../sim/vitals.ts';
 
 export const DRINKS = {
@@ -26,6 +26,8 @@ interface Event {
   // It can be told again once this is true.
   again(b: Body, v: Vitals): boolean;
   text: string;
+  // Worth telling even while days fly by.
+  slow?: boolean;
 }
 
 const EVENTS: Event[] = [
@@ -38,6 +40,10 @@ const EVENTS: Event[] = [
   { id: 'urge', when: (b) => b.bladder > 300, again: (b) => b.bladder < 100, text: 'His bladder is past 300 mL. He really has to go.' },
   { id: 'run', when: (b) => b.hr > 140, again: (b) => b.hr < 95, text: 'His heart now pumps about four times as much. Most of the extra blood goes to the muscles.' },
   { id: 'tired', when: (b) => !b.asleep && b.sleepPressure > 0.62, again: (b) => b.sleepPressure < 0.4, text: 'He has been awake for a long time. Only sleep clears this.' },
+  { id: 'land', when: (b) => b.flu !== null, again: (b) => b.flu === null, text: 'A few viruses land in his airways. He feels nothing yet. Let some days pass.', slow: true },
+  { id: 'many', when: (_, v) => v.virusLog > 3.6 && v.cytokine < 0.1, again: (b) => b.flu === null, text: 'The viruses multiply in his cells. He can already pass them on, and he does not know it.', slow: true },
+  { id: 'ill', when: (_, v) => v.cytokine > 0.12, again: (b) => b.flu === null, text: 'Now he feels ill. The heat and the aches come mostly from his own defence, not from the virus.', slow: true },
+  { id: 'well', when: (b) => b.flu === null && b.fluStart > 0 && b.t - b.fluStart > 1440, again: (b) => b.flu !== null, text: 'His defence has won. It will know this virus next time.', slow: true },
   { id: 'badsleep', when: (b) => b.asleep && b.caffBlood > 45, again: (b) => !b.asleep, text: 'He sleeps, but with caffeine in his brain. The tiredness clears more slowly.' },
 ];
 
@@ -52,7 +58,25 @@ export function createLife() {
   const volume = () => now.body.stomach.water + solids(now.body) * 1.5;
   const rouse = () => now.body.asleep && wake(now.body);
 
-  function events(): string | null {
+  // When days fly by he looks after himself: three meals, the restroom, and sleep from 11 pm to 7 am.
+  function manage(before: number) {
+    const { body } = now;
+    const passed = (h: number) => Math.floor((before / 60 - h) / 24) < Math.floor((body.t / 60 - h) / 24);
+    if (passed(23) && !body.asleep) goToSleep(body);
+    if (passed(7)) rouse();
+    if (body.asleep) return;
+    if (passed(8) || passed(13) || passed(19)) serve();
+    if (body.bladder > 320) useRestroom(body);
+  }
+  function serve(): boolean {
+    if (volume() + 500 > FULL_ML) return false;
+    const before = volume();
+    eat(now.body, 'balanced');
+    now.mix.food += volume() - before;
+    return true;
+  }
+
+  function events(alone: boolean): string | null {
     const v = vitals(now.body);
     let text: string | null = null;
     for (const e of EVENTS) {
@@ -60,7 +84,7 @@ export function createLife() {
         if (e.again(now.body, v)) told.delete(e.id);
       } else if (e.when(now.body, v)) {
         told.add(e.id);
-        text ??= e.text;
+        if (e.slow || !alone) text ??= e.text;
       }
     }
     return text;
@@ -90,12 +114,8 @@ export function createLife() {
       return true;
     },
     meal(): boolean {
-      if (volume() + 500 > FULL_ML) return false;
       rouse();
-      const before = volume();
-      eat(now.body, 'balanced');
-      now.mix.food += volume() - before;
-      return true;
+      return serve();
     },
     run() {
       rouse();
@@ -107,7 +127,8 @@ export function createLife() {
       else goToSleep(now.body);
     },
     restroom: () => useRestroom(now.body),
-    live(minutes: number): string | null {
+    flu: () => catchFlu(now.body),
+    live(minutes: number, alone = false): string | null {
       let left = minutes;
       while (left > 0) {
         const chunk = Math.min(1, left);
@@ -116,13 +137,15 @@ export function createLife() {
           if (past.length > MEMORY) past = past.slice(MEMORY / 10);
         }
         const before = volume();
+        const from = now.body.t;
         advance(now.body, chunk);
         const share = before > 0.5 ? volume() / before : 0;
         for (const k of Object.keys(now.mix) as (keyof Mix)[]) now.mix[k] *= share;
         outflow += (Math.min(1, (before - volume()) / chunk / 14) - outflow) * Math.min(1, chunk * 0.6);
+        if (alone) manage(from);
         left -= chunk;
       }
-      return events();
+      return events(alone);
     },
     // Goes back by about this many minutes. Returns false at the beginning.
     rewind(minutes: number): boolean {

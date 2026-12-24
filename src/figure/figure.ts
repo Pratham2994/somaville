@@ -33,7 +33,7 @@ export interface Figure {
   // True where the skin is cut away in front of this point.
   isOpen(p: THREE.Vector3): boolean;
   // beat and breath run from 0 to 1 and back. flush is blood in the skin over the big muscles, asleep closes the eyes.
-  live(state: { beat: number; breath: number; flush: number; asleep: boolean }, dt: number): void;
+  live(state: { beat: number; breath: number; flush: number; fever: number; asleep: boolean }, dt: number): void;
   // The colour of what runs through the gut, and how much of it, 0 to 1.
   wet(color: THREE.Color, amount: number, now: number): void;
 }
@@ -44,6 +44,7 @@ uniform vec3 uTo[${MAX_OPENINGS}];
 uniform float uRadius[${MAX_OPENINGS}];
 uniform vec3 uLip;
 uniform float uBlush;
+uniform float uFever;
 float toOpening(vec3 p) {
   float best = 1e3;
   for (int i = 0; i < ${MAX_OPENINGS}; i++) {
@@ -77,6 +78,7 @@ transformed.z += 0.075 * uBreath * chest;`);
         // Thighs, calves and upper arms.
         float limb = smoothstep(7.6, 6.2, vBody.y) * smoothstep(0.2, 1.4, vBody.y) + smoothstep(1.5, 1.9, abs(vBody.x)) * smoothstep(9.6, 10.6, vBody.y);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8, 0.07, 0.07), clamp(uBlush * limb, 0.0, 1.0) * 0.42);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.2, 0.1), uFever * 0.3);
         // Cheeks.
         float cheek = exp(-pow(length((vec3(abs(vBody.x), vBody.yz) - vec3(0.42, 14.95, 1.55)) * vec3(1.0, 1.0, 0.7)) / 0.26, 2.0));
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8, 0.12, 0.1), cheek * (0.12 + 0.5 * uBlush));
@@ -107,8 +109,22 @@ function warmShade(geo: THREE.BufferGeometry, depth: number) {
   geo.setAttribute('color', new THREE.BufferAttribute(shade, 3));
 }
 
+// The file keeps positions as small whole numbers. The shaders need them in body units.
+function unpack({ geometry, matrixWorld }: THREE.Mesh): THREE.BufferGeometry {
+  const packed = geometry.getAttribute('position');
+  const position = new Float32Array(packed.count * 3);
+  const p = new THREE.Vector3();
+  for (let i = 0; i < packed.count; i++) p.fromBufferAttribute(packed, i).applyMatrix4(matrixWorld).toArray(position, i * 3);
+  geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
+  // The loader measured the packed numbers.
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
+  return geometry;
+}
+
 export async function loadFigure(url: string): Promise<Figure> {
   const gltf = await new GLTFLoader().loadAsync(url);
+  gltf.scene.updateMatrixWorld(true);
   const group = new THREE.Group();
   const openings: Opening[] = [];
   const uniforms = {
@@ -119,6 +135,7 @@ export async function loadFigure(url: string): Promise<Figure> {
     uBack: { value: 0 },
     uBlush: { value: 0 },
     uBreath: { value: 0 },
+    uFever: { value: 0 },
   };
 
   const parts = {} as Figure['parts'];
@@ -137,7 +154,7 @@ export async function loadFigure(url: string): Promise<Figure> {
   const ball = new THREE.SphereGeometry(0.288, 40, 30);
   ball.setAttribute('color', new THREE.BufferAttribute(new Float32Array(ball.getAttribute('position').count * 3).fill(1), 3));
   for (const part of PARTS) {
-    const geo = part === 'eyes' ? eyes : part === 'bladder' ? ball : (gltf.scene.getObjectByName(part) as THREE.Mesh).geometry;
+    const geo = part === 'eyes' ? eyes : part === 'bladder' ? ball : unpack(gltf.scene.getObjectByName(part) as THREE.Mesh);
     geo.computeVertexNormals();
     if (part === 'shorts') smoothCloth(geo);
     const outside = part === 'skin' || part === 'shorts' || part === 'eyes';
@@ -163,7 +180,7 @@ export async function loadFigure(url: string): Promise<Figure> {
   // The body cavity: the inside of the skin, seen through an opening.
   const cavity = new THREE.Mesh(parts.skin.geometry, new THREE.MeshStandardMaterial({ side: THREE.BackSide, roughness: 1, color: 0x8a4f42 }));
   cavity.receiveShadow = true;
-  const still = { ...uniforms, uBlush: { value: 0 } };
+  const still = { ...uniforms, uBlush: { value: 0 }, uFever: { value: 0 } };
   cuttable(cavity.material, still);
   cuttable(parts.shorts.material, still);
   group.add(cavity);
@@ -251,13 +268,14 @@ export async function loadFigure(url: string): Promise<Figure> {
         return Math.hypot(p.x - near.x, p.y - near.y) < o.radius;
       });
     },
-    live({ beat, breath, flush, asleep }, dt) {
+    live({ beat, breath, flush, fever, asleep }, dt) {
       flow.uBeat.value = beat;
       const squeeze = Math.exp(-(((beat % 1) - 0.1) ** 2) / 0.006) + 0.5 * Math.exp(-(((beat % 1) - 0.34) ** 2) / 0.006);
       swell('heart', heart, 1 - 0.07 * squeeze);
       swell('lungs', lungs, 1 + 0.045 * breath);
       uniforms.uBreath.value = breath;
       uniforms.uBlush.value += (flush - uniforms.uBlush.value) * Math.min(1, dt * 1.5);
+      uniforms.uFever.value += (fever - uniforms.uFever.value) * Math.min(1, dt * 1.5);
       blink -= dt;
       if (blink < -0.11) blink = 2 + Math.random() * 4;
       lid.visible = asleep || blink < 0;

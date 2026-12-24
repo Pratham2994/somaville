@@ -5,13 +5,17 @@ import { createPool, createStream } from './figure/liquid.ts';
 import { createStudio } from './figure/studio.ts';
 import { createLife, DRINKS, type Drink } from './play/life.ts';
 import { ORGANS } from './play/organs.ts';
+import { createSound } from './play/sound.ts';
 import { vitals } from './sim/vitals.ts';
 
 const FEET = 0.78;
 // Body minutes in each real second.
 const PACE = 1;
-const FAST = 30;
-const BACK = 40;
+// Holding a time button starts at this pace and doubles every second, up to the limit.
+const FAST = 25;
+const FASTEST = 420;
+// From here on, days fly by, and he looks after himself.
+const ALONE = 100;
 // One tap pours one cup. Holding pours on.
 const CUP_SECONDS = 2.8;
 const SWALLOW = 0.9;
@@ -36,6 +40,7 @@ async function open() {
 const { studio, figure } = await open();
 studio.scene.add(figure.group);
 const life = createLife();
+const sound = createSound();
 
 const cuts: Record<string, { opening: Opening; radius: number }> = {};
 for (const [name, [x1, y1, x2, y2, radius]] of Object.entries({
@@ -85,6 +90,7 @@ let time = 0;
 const MOUTH = spot(0, 14.72, 1.7);
 const inStomach = (i: number) => within(i, 2, [0.15, 10.72, 1.5], [0.85, 11.15, 1.6]);
 const inGut = (i: number) => within(i, 5, [-0.65, 8.9, 1.75], [0.75, 10.3, 1.75]);
+const virusLog = () => (life.body.flu && life.body.flu.V > 1 ? Math.log10(life.body.flu.V) : -1);
 const swarms = [
   createSwarm(figure, { color: 0x3a1f12, count: 220, radius: 0.04 }, (i, goal) => {
     const blood = life.body.caffBlood / 1.5;
@@ -104,6 +110,17 @@ const swarms = [
     return i < (s.fat + s.prot + s.carb) / 2 && life.blend()[3][1] > 4 ? 1 : 0;
   }),
 ];
+
+swarms.push(
+  createSwarm(figure, { color: 0x6d4a8c, count: 130, radius: 0.075, spiky: true }, (i, goal) => {
+    // The first ones sit in the windpipe, the rest in the two lungs, beside the heart.
+    if (i < 14) goal.copy(within(i, 2, [-0.08, 12.75, 1.5], [0.14, 13.6, 1.5]));
+    else if (i % 2) goal.copy(within(i, 2, [0.72, 11.9, 1.6], [1.0, 12.9, 1.6]));
+    else goal.copy(within(i, 2, [-0.98, 11.9, 1.6], [-0.36, 13.1, 1.6]));
+    const load = virusLog();
+    return load > -1 && i < Math.max(2, 130 * (load / 5.4) ** 2.2) ? 1 : 0;
+  }),
+);
 
 const view = { ...HOME };
 const goal = { ...HOME };
@@ -204,6 +221,7 @@ const onTheWay: { drink: Drink; at: number; seconds: number }[] = [];
 function startPour(drink: Drink) {
   pouring = drink;
   held = true;
+  quiet = Math.min(quiet, performance.now() + 600);
   until = time + CUP_SECONDS;
   sip.color.set(DRINKS[drink].color);
   sip.set(false);
@@ -219,13 +237,19 @@ for (const button of document.querySelectorAll<HTMLButtonElement>('[data-drink]'
   });
 }
 
-let speed = PACE;
-hold($('.back'), () => (speed = -BACK), () => (speed = PACE));
-hold($('.fast'), () => (speed = FAST), () => (speed = PACE));
-$('.back').onkeydown = $('.fast').onkeydown = (e) => {
-  if (e.key === ' ' || e.key === 'Enter') speed = (e.currentTarget as HTMLElement).className === 'back' ? -BACK : FAST;
+// -1 back, 0 as usual, 1 fast.
+let winding = 0;
+let woundAt = 0;
+const wind = (way: number) => {
+  if (winding !== way) woundAt = time;
+  winding = way;
 };
-$('.back').onkeyup = $('.fast').onkeyup = () => (speed = PACE);
+hold($('.back'), () => wind(-1), () => wind(0));
+hold($('.fast'), () => wind(1), () => wind(0));
+$('.back').onkeydown = $('.fast').onkeydown = (e) => {
+  if (e.key === ' ' || e.key === 'Enter') wind((e.currentTarget as HTMLElement).className === 'back' ? -1 : 1);
+};
+$('.back').onkeyup = $('.fast').onkeyup = () => wind(0);
 
 $('.meal').onclick = () => {
   if (life.meal()) tell('A plate of rice, chicken and vegetables. This takes hours, not minutes.');
@@ -233,6 +257,8 @@ $('.meal').onclick = () => {
 };
 $('.run').onclick = () => life.run();
 $('.sleep').onclick = () => life.sleep();
+$('.sound').onclick = (e) => (e.currentTarget as HTMLElement).setAttribute('aria-pressed', String(sound.toggle()));
+$('.flu').onclick = () => life.flu();
 $('.restroom').onclick = () => life.restroom();
 
 function pourOn(dt: number) {
@@ -272,7 +298,9 @@ function draw(dt: number) {
   beat += (dt * v.hr) / 60;
   breath += (dt * v.rr) / 60;
   const running = body.runLeft > 0;
-  figure.live({ beat, breath: 0.5 - 0.5 * Math.cos(breath * Math.PI * 2), flush: Math.max(0, (v.shares.muscle - 0.2) / 0.5), asleep: body.asleep }, dt);
+  const chest = 0.5 - 0.5 * Math.cos(breath * Math.PI * 2);
+  sound.update(beat, chest, pouring !== null, life.fill());
+  figure.live({ beat, breath: chest, flush: Math.max(0, (v.shares.muscle - 0.2) / 0.5), fever: Math.min(1, v.fever / 1.6), asleep: body.asleep }, dt);
 
   dye.setRGB(0, 0, 0);
   let sum = 0;
@@ -331,9 +359,11 @@ function draw(dt: number) {
   figure.group.position.y = FEET + (running && !calm.matches ? 0.1 * Math.abs(Math.sin(time * 8)) : 0);
 
   $('.clock').textContent = life.clock();
+  $('.day').textContent = `Day ${Math.floor(body.t / 1440) + 1}`;
   $('.run').setAttribute('aria-pressed', String(running));
   $('.sleep').setAttribute('aria-pressed', String(body.asleep));
   $('.sleep span').textContent = body.asleep ? 'Wake' : 'Sleep';
+  $('.flu').setAttribute('aria-pressed', String(body.flu !== null));
   $('.restroom').hidden = body.bladder < 200;
   if (picked) $('.organ .now').textContent = ORGANS[picked]!.now(body, v);
   if (performance.now() > quiet) say.classList.remove('on');
@@ -344,14 +374,15 @@ function frame(now: number) {
   const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
   last = now;
   time += dt;
-  if (speed < 0) {
+  const pace = winding ? Math.min(FASTEST, FAST * 2 ** (time - woundAt)) : PACE;
+  if (winding < 0) {
     pouring = null;
     onTheWay.length = 0;
     sip.set(false);
-    if (!life.rewind(-speed * dt)) tell('This is where his day began.', 2);
+    if (!life.rewind(pace * dt)) tell('This is where his day began.', 2);
   } else {
     pourOn(dt);
-    const news = life.live(speed * dt);
+    const news = life.live(pace * dt, pace > ALONE);
     if (news) tell(news);
   }
   draw(dt);
