@@ -32,7 +32,7 @@ export const create: OrganFactory = () => {
   const group = new THREE.Group();
   group.position.set(...SPOTS.brain.pos);
 
-  const glass = glassMaterial(PALETTE.tint.brain, { rim: 0.8, base: 0.03, power: 1.7 });
+  const glass = glassMaterial(PALETTE.tint.brain, { rim: 0.6, base: 0.02, power: 1.7 });
   const dome = new THREE.Mesh(foldedDome(), glass);
   dome.renderOrder = 2;
   group.add(dome);
@@ -46,7 +46,7 @@ export const create: OrganFactory = () => {
       min: [x0, -0.66, -0.86],
       max: [x0 + 2 / BLOCKS, 0.82, 0.86],
       tint: PALETTE.tint.brain,
-      width: [0.05, 0.12],
+      width: [0.07, 0.16],
       fill: [0.15, 0.95],
       density: 23,
       seed: 11 + i,
@@ -79,6 +79,9 @@ export const create: OrganFactory = () => {
   const tired = new THREE.Color(PALETTE.vein).multiplyScalar(1.7);
   const coffee = new THREE.Color(PALETTE.window).multiplyScalar(1.9);
   const shade = new THREE.Color();
+  const domeColor = glass.uniforms.uColor.value as THREE.Color;
+  const domeCalm = domeColor.clone();
+  const domeGold = new THREE.Color(PALETTE.window);
 
   let rest = 0;
   let selected = 0;
@@ -97,8 +100,8 @@ export const create: OrganFactory = () => {
       const drift = 0.13 + 0.05 * Math.sin(time * 0.5);
       for (const { city, x } of cities) {
         const lit = Math.exp(-((x - sweep) ** 2) / 0.07);
-        city.setActivity(THREE.MathUtils.lerp(v.feel, drift + 0.6 * lit, rest));
-        city.setBoost(THREE.MathUtils.lerp(0.55 + 0.45 * v.feel, 0.35 + 0.8 * lit, rest));
+        city.setActivity(THREE.MathUtils.lerp(Math.min(1, v.feel + 0.25 * v.block), drift + 0.6 * lit, rest));
+        city.setBoost(THREE.MathUtils.lerp(0.55 + 0.45 * v.feel + 0.7 * v.block, 0.35 + 0.8 * lit, rest));
         city.tick(time);
       }
       const slice = Math.sqrt(Math.max(0, 1 - (sweep / 1.05) ** 2));
@@ -106,7 +109,9 @@ export const create: OrganFactory = () => {
       crew.position.x = sweep;
       crew.scale.set(0.09, 0.84 * slice + 0.001, 0.9 * slice + 0.001);
       crewMat.uniforms.uBase.value = 0.4 * rest;
-      glass.uniforms.uPulse.value = 0.05 * v.feel * (1 - rest) + selected;
+      const swell = 0.5 + 0.5 * Math.sin(time * 1.8);
+      domeColor.lerpColors(domeCalm, domeGold, Math.min(1, 1.6 * v.block) * (0.75 + 0.25 * swell));
+      glass.uniforms.uPulse.value = 0.05 * v.feel * (1 - rest) + 0.28 * v.block * swell + selected;
 
       const gold = Math.round(DOCKS * v.block);
       const blue = Math.round(DOCKS * v.sleepPressure * (1 - 0.75 * v.block));

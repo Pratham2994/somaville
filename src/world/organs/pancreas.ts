@@ -24,6 +24,10 @@ export const create: OrganFactory = () => {
   // Small bumps along the wall give the lobed look of a gland.
   const shell = new THREE.Mesh(vessel(path, 90, (t) => radius(t) * (1 + 0.07 * Math.sin(t * 60)), 16), glass);
   shell.renderOrder = 4;
+  // Invisible, but the raycaster still hits it. A thin gland needs a fatter click target.
+  const grip = new THREE.Mesh(vessel(path, 24, (t) => radius(t) * 1.5, 8), new THREE.MeshBasicMaterial());
+  grip.visible = false;
+  grip.userData.headStart = 2;
   const city = new City({
     count: 130,
     inside: insideVessel(path, radius, 0.7),
@@ -49,11 +53,11 @@ export const create: OrganFactory = () => {
   }
   const vials = new Flow(lanes, 96, new THREE.Color(0.4, 1.7, 1.25), 0.27);
   const ports = solid(tubes);
-  body.add(city.mesh, ports, vials.points, shell);
+  body.add(city.mesh, ports, vials.points, shell, grip);
 
   return {
     group,
-    pickables: [shell, city.mesh],
+    pickables: [shell, city.mesh, grip],
     update(v, time, dt) {
       const rate = THREE.MathUtils.clamp((v.insulin - FASTING_INSULIN) / BUSY_RISE, 0, 1);
       city.tick(time);

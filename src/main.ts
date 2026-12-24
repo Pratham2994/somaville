@@ -1,9 +1,9 @@
-import { MISSIONS, markFlu, newStats, SYMPTOMS_AT, track, type Mission, type Stats } from './data/missions.ts';
+import { clock as clockText, MISSIONS, markFlu, newStats, SYMPTOMS_AT, track, type Action, type Mission, type Stats, type Step, type VitalId } from './data/missions.ts';
 import * as sim from './sim/body.ts';
 import { vitals, type Vitals } from './sim/vitals.ts';
-import { createDispatch, type Action } from './ui/dispatch.ts';
+import { createDispatch } from './ui/dispatch.ts';
 import { get, html, setText } from './ui/dom.ts';
-import { createClock, createToolbar, createVitals } from './ui/hud.ts';
+import { createClock, createToolbar, createVitals, type Change } from './ui/hud.ts';
 import { createInspector } from './ui/inspector.ts';
 import { createLabels, type Bounds } from './ui/labels.ts';
 import { createCard, openBoard, openDebrief, openIntro, openSources } from './ui/missions.ts';
@@ -14,7 +14,12 @@ import type { World } from './world/api.ts';
 import { ORGAN_IDS, SPOTS, type OrganId } from './world/layout.ts';
 import { tickRhythm } from './world/rhythm.ts';
 
+const HOUR_SPEED = 60;
 const DAY_SPEED = 1440;
+const PHONE_LABELS: OrganId[] = ['brain', 'heart', 'lungs', 'stomach', 'liver'];
+const CHANGE_HOLD_MS = 5000;
+// An open drawer always leaves this much height for the body.
+const PHONE_BODY_PX = 230;
 const MAX_BACKLOG = 3;
 // Goals and the daily routine are checked at least this often, even when days fly by.
 const CHUNK_MIN = 5;
@@ -23,7 +28,7 @@ const canvas = get<HTMLCanvasElement>(document, '#city');
 const ui = get(document, '#ui');
 const phone = matchMedia('(max-width: 899px)');
 
-let body = sim.newBody(7, 0.28);
+let body = sim.newBody(7, 0.1);
 let v = vitals(body);
 let stats: Stats = newStats(body);
 let mission: Mission | null = null;
@@ -32,18 +37,30 @@ let reported = false;
 let speed = 1;
 let resumeSpeed = 1;
 let selected: OrganId | null = null;
+let autoLife = true;
+// Which vitals and actions are on screen. null means all, as in Free play.
+let shown: { vitals: Set<VitalId>; actions: Set<Action> } | null = null;
+let labelMode: 'few' | 'all' | 'off' = 'all';
+// After an action, a twin body lives on without it, so the panel shows only what the action changed.
+let watch: (Change & { twin: sim.Body; end: number; heldAt: number | null }) | null = null;
 const finished = new Set<string>();
 const warned = new Set<string>();
 
 const header = html('<header><div class="brand"><h1>Somaville</h1><p>A city inside you</p></div></header>');
 ui.append(header);
-const clock = createClock(header, setSpeed);
+const clock = createClock(header, setSpeed, () => {
+  autoLife = !autoLife;
+  clock.setAuto(autoLife);
+});
 const sound = createHeartbeat();
 const labels = createLabels(get(document, '#labels'), select);
-createToolbar(
+const toolbar = createToolbar(
   header,
   {
-    labels: () => labels.toggle(),
+    labels: () => {
+      labelMode = labelMode === 'few' ? 'all' : labelMode === 'all' ? 'off' : mission ? 'few' : 'all';
+      showLabels();
+    },
     sound: () => (sound.toggle(), sound.on),
     view: () => {
       select(null);
@@ -51,7 +68,7 @@ createToolbar(
     },
     sources: () => openSources(ui),
   },
-  { labels: true, sound: sound.on },
+  sound.on,
 );
 const left = html('<div class="sidebar"></div>');
 ui.append(left);
@@ -63,7 +80,10 @@ const dock = html(`<div class="dock"><div class="tabs">
 </div></div>`);
 ui.append(dock);
 const dispatch = createDispatch(dock, act, eat);
-const toast = createToasts(ui);
+const toast = createToasts(dock);
+// On a phone this line shares its place with the toasts, so neither covers the body.
+const tip = html('<p class="step"></p>');
+dock.prepend(tip);
 
 const tabs = [...dock.querySelectorAll<HTMLButtonElement>('[data-tab]')];
 function setDrawer(name: string | undefined) {
@@ -71,11 +91,7 @@ function setDrawer(name: string | undefined) {
   for (const t of tabs) t.setAttribute('aria-pressed', String(t.dataset.tab === name));
 }
 for (const t of tabs) {
-  t.onclick = () => {
-    const open = ui.dataset.drawer === t.dataset.tab && !selected;
-    if (selected) select(null);
-    setDrawer(open ? undefined : t.dataset.tab);
-  };
+  t.onclick = () => setDrawer(ui.dataset.drawer === t.dataset.tab ? undefined : t.dataset.tab);
 }
 
 // No 3D: fixed label anchors on a flat body, for ?noworld and for the moment before the city has loaded.
@@ -108,6 +124,15 @@ async function loadWorld() {
   }
 }
 
+function showLabels() {
+  let ids: readonly OrganId[] = labelMode === 'off' ? [] : labelMode === 'few' && mission ? mission.labels : ORGAN_IDS;
+  if (phone.matches && ids.length > 5) ids = PHONE_LABELS;
+  toolbar.setLabels(ids.length === ORGAN_IDS.length ? 'all' : ids.length ? String(ids.length) : 'off');
+  if (ids.length && selected && !ids.includes(selected)) ids = [...(phone.matches ? ids.slice(0, 4) : ids), selected];
+  labels.show(ids);
+}
+phone.addEventListener('change', showLabels);
+
 function setSpeed(value: number) {
   if (value > 0) resumeSpeed = value;
   speed = value;
@@ -120,6 +145,7 @@ function select(id: OrganId | null) {
   ui.classList.toggle('inspecting', id !== null);
   world.select(id);
   labels.select(id);
+  showLabels();
   inspector.show(id, v);
 }
 
@@ -130,49 +156,86 @@ function startMission(m: Mission | null) {
   stats = newStats(body);
   done = m ? m.goals.map(() => false) : [];
   reported = false;
+  watch = null;
+  toast.clear();
   warned.clear();
+  const upTo = m ? MISSIONS.slice(0, MISSIONS.indexOf(m) + 1) : null;
+  shown = upTo && {
+    vitals: new Set(upTo.flatMap((x) => x.adds.vitals)),
+    actions: new Set(upTo.flatMap((x) => x.adds.actions)),
+  };
+  reveal();
+  labelMode = m ? 'few' : 'all';
+  showLabels();
+  clock.setAuto(m ? null : autoLife);
   card.show(m);
-  setDrawer('mission');
+  setDrawer(m ? 'mission' : undefined);
   select(null);
   setSpeed(1);
   refresh();
 }
 
-const routineOn = () => mission?.routine === true || (speed === DAY_SPEED && !mission?.noRoutine);
+function reveal() {
+  vitalsPanel.reveal(shown?.vitals ?? null);
+  dispatch.reveal(shown?.actions ?? null);
+}
+
+const routineOn = () =>
+  mission ? mission.routine === true || (speed === DAY_SPEED && !mission.noRoutine) : autoLife && speed >= HOUR_SPEED;
+
+// Call before the action. minutes is how long its effect takes to show.
+function watchChange(minutes: number) {
+  const twin = watch && watch.heldAt === null ? watch.twin : structuredClone(body);
+  watch = { now: v, without: vitals(twin), twin, end: body.t + minutes, heldAt: null };
+  if (ui.dataset.drawer === 'mission') setDrawer('vitals');
+}
+
+function liveTwin(minutes: number) {
+  if (!watch || watch.heldAt !== null) return;
+  sim.advance(watch.twin, minutes);
+  watch.now = v;
+  watch.without = vitals(watch.twin);
+  if (body.t >= watch.end) watch.heldAt = performance.now();
+}
 
 function act(id: Exclude<Action, 'meal'>) {
   if (speed === 0) setSpeed(resumeSpeed);
   switch (id) {
     case 'coffee':
+      watchChange(45);
       sim.drinkCoffee(body);
       stats.coffees++;
       stats.firstCoffeeT ??= body.t;
       toast(
         stats.coffees === 4
           ? 'Four cups is about 380 mg. In one study, 400 mg taken 6 hours before bed cut sleep by more than an hour.'
-          : 'Caffeine reaches its peak in your blood in about 40 minutes. It blocks the tiredness signal, it does not remove it.',
+          : 'Watch Caffeine in blood climb for about 40 minutes, and Feels awake rise with it. Tiredness built up does not fall.',
       );
       break;
     case 'water':
+      watchChange(45);
       sim.drinkWater(body);
-      toast('Water leaves the stomach fast. The kidneys send what you do not need to the bladder.');
+      toast('Watch Bladder. Water leaves the stomach fast, and the kidneys send on what you do not need.');
       break;
     case 'run':
+      watchChange(5);
       sim.startRun(body, 5);
       if (speed > 1) setSpeed(1);
-      toast('Muscles call for oxygen. The heart speeds up and sends them most of the blood. The run takes 5 minutes.');
+      toast('Watch Heart rate and Breathing. The muscles call for oxygen and get most of the blood. The run takes 5 minutes.');
       break;
     case 'sleep':
+      watchChange(30);
       if (body.asleep) {
         sim.wake(body);
-        toast('Awake again. Look at sleep pressure: it only falls while you sleep.');
+        toast('Awake again. Watch Tiredness built up: it only falls while you sleep.');
       } else {
         sim.goToSleep(body);
         stats.slept = true;
-        toast('Asleep. The heart slows, the body cools and sleep pressure falls. Speed up the clock to pass the night.');
+        toast('Asleep. Watch Heart rate and Tiredness built up fall. Speed up the clock to pass the night.');
       }
       break;
     case 'restroom':
+      watchChange(1);
       sim.useRestroom(body);
       warned.delete('bladder');
       toast('Empty. The kidneys start to fill it again at once, about 1 mL a minute at rest.');
@@ -181,10 +244,11 @@ function act(id: Exclude<Action, 'meal'>) {
       sim.catchFlu(body);
       markFlu(stats, body.t);
       warned.delete('ill');
+      warned.delete('fever');
       toast(
         sim.vaccineImmunity(body) > 0.5
           ? 'The virus is in, but the guards know its face already.'
-          : 'The virus is in. You feel fine now. Symptoms usually start after about 2 days.',
+          : 'The virus is in. Watch Virus climb first. Symptoms usually start after about 2 days.',
       );
       break;
     case 'shot':
@@ -197,6 +261,7 @@ function act(id: Exclude<Action, 'meal'>) {
 
 function eat(id: sim.MealId) {
   if (speed === 0) setSpeed(resumeSpeed);
+  watchChange(50);
   sim.eat(body, id);
   if (stats.mealT === null || (mission?.id === 'sugar' && stats.meal !== 'quick')) {
     stats.mealT = body.t;
@@ -206,9 +271,9 @@ function eat(id: sim.MealId) {
   }
   toast(
     {
-      quick: 'Mostly fast sugar and little fat, so it leaves the stomach quickly. Watch blood sugar climb.',
-      balanced: 'Fat and protein slow the stomach down, so the sugar arrives more gently.',
-      feast: 'A lot of fat keeps this in the stomach for hours. Blood sugar stays up for longer.',
+      quick: 'Watch Blood sugar climb. This is mostly fast sugar with little fat, so it leaves the stomach quickly.',
+      balanced: 'Watch Blood sugar. Fat and protein slow the stomach down, so the sugar arrives more gently.',
+      feast: 'Watch Blood sugar stay up for longer. A lot of fat keeps this meal in the stomach for hours.',
     }[id],
   );
   refresh();
@@ -227,10 +292,21 @@ function live(minutes: number) {
     const chunk = Math.min(minutes, CHUNK_MIN);
     const before = body.t;
     sim.advance(body, chunk);
-    if (routine) liveRoutine(body, before);
+    const did = routine ? liveRoutine(body, before) : null;
+    // At 1 day/s the body acts many times a second, too fast to read.
+    if (did && !mission && speed < DAY_SPEED) toast(`Auto life: at ${clockText(body.t)} the body ${did}.`);
     v = vitals(body);
+    liveTwin(chunk);
     track(stats, body, v);
     minutes -= chunk;
+    if (stats.feverT !== null && !warned.has('fever')) {
+      const slow = speed > 10;
+      warnOnce('fever', true, slow ? 'Your fever has started. The clock is now at 10 min/s so you can watch.' : 'Your fever has started.');
+      if (slow) {
+        setSpeed(10);
+        minutes = 0;
+      }
+    }
     if (!mission) continue;
     const now = { b: body, v, s: stats };
     mission.goals.forEach((g, i) => (done[i] ||= g.done(now)));
@@ -240,8 +316,8 @@ function live(minutes: number) {
     }
   }
   if (routine) return;
-  if (wasAsleep && !body.asleep) toast('You woke up by yourself. Sleep pressure is low again.');
-  warnOnce('bladder', body.bladder > 300, 'The reservoir is past 300 mL. Most people find it hard to hold from here.');
+  if (wasAsleep && !body.asleep) toast('You woke up by yourself. Tiredness built up is low again.');
+  warnOnce('bladder', body.bladder > 300, 'The bladder is past 300 mL. Most people find it hard to hold from here. Restroom empties it.');
 }
 
 function report(m: Mission) {
@@ -251,21 +327,40 @@ function report(m: Mission) {
   openDebrief(ui, m, { b: body, v, s: stats }, startMission);
 }
 
+function nextStep(): Step {
+  if (!mission) return { text: 'Try any action, or pick a district to see what it does in real life.' };
+  if (reported) return { text: 'Mission done. Keep playing, or open Missions for the next one.' };
+  return mission.next({ b: body, v, s: stats });
+}
+
 // Readable text needs about 10 updates a second, not 60.
 function refresh() {
   const sick = body.flu !== null;
+  if (shown && v.bladder > 300 && !shown.actions.has('restroom')) {
+    shown.vitals.add('bladder');
+    shown.actions.add('restroom');
+    reveal();
+  }
+  if (watch?.heldAt && performance.now() - watch.heldAt > CHANGE_HOLD_MS) watch = null;
   let hidden = 0;
   if (v.block > 0.02) {
     const without: Vitals = vitals({ ...body, caffBlood: 0 });
     hidden = v.feel - without.feel - (v.perform - without.perform);
   }
-  clock.update(body, v, routineOn());
-  vitalsPanel.update(v, sick, hidden);
+  clock.update(body, v, mission !== null && routineOn());
+  vitalsPanel.update(v, sick, hidden, watch);
   inspector.update(v);
   dispatch.update(body);
-  card.update(done, reported ? null : (mission?.failed?.({ b: body, v, s: stats }) ?? null));
+  const step = nextStep();
+  card.update(done, reported ? null : (mission?.failed?.({ b: body, v, s: stats }) ?? null), step.text);
+  setText(tip, step.text);
+  // A speed needs no highlight once the clock runs that fast.
+  let cue = typeof step.press === 'number' && speed >= step.press ? null : (step.press ?? null);
+  if (cue === null && v.bladder > 300 && !body.asleep && !routineOn()) cue = 'restroom';
+  clock.cue(cue);
+  dispatch.cue(cue);
   setText(get(tabs[0], 'small'), mission ? `${done.filter(Boolean).length} of ${done.length} goals` : 'Free play');
-  setText(get(tabs[1], 'small'), `${v.hr.toFixed(0)} bpm, sugar ${v.glucose.toFixed(0)}`);
+  setText(get(tabs[1], 'small'), `${(v.feel * 100).toFixed(0)}% awake`);
   warnOnce('ill', v.cytokine > SYMPTOMS_AT, 'The alarm is up. Fever and aches come mostly from your own defence, not from the virus.');
   fitCanvas();
   area = labelArea();
@@ -275,7 +370,12 @@ function refresh() {
 let stageBox = '';
 function fitCanvas() {
   const open = selected ? inspector.el : ui.dataset.drawer ? left : dock;
+  // The drawer sits on the dock, so the dock height must be set before the drawer is measured.
   const top = Math.round(header.getBoundingClientRect().bottom);
+  if (phone.matches) {
+    ui.style.setProperty('--dock', `${dock.offsetHeight + 24}px`);
+    ui.style.setProperty('--drawer', `${dock.getBoundingClientRect().top - top - PHONE_BODY_PX}px`);
+  }
   const height = Math.round(open.getBoundingClientRect().top) - top;
   const box = phone.matches ? `--stage-top: ${top}px; --stage-height: ${height}px` : '';
   if (box === stageBox) return;

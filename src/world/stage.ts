@@ -6,7 +6,13 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 const FOV = 32;
-const HALF_HEIGHT = 10.6;
+// Half the height in view, in body units. A wide window leaves room for the clock above and the dock below.
+// On a phone (below the page's 900 px breakpoint) the page already keeps the canvas clear of both.
+const DESKTOP_WIDTH = 900;
+const DESKTOP = { halfHeight: 12.9, y: -0.6 };
+const PHONE = { halfHeight: 11.8, y: -0.3 };
+const BLOOM_FAR = 0.85;
+const BLOOM_NEAR = 0.4;
 
 export interface Stage {
   renderer: THREE.WebGLRenderer;
@@ -98,12 +104,12 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     renderer,
     new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType, samples: 4 }),
   );
-  const bloom = new UnrealBloomPass(new THREE.Vector2(2, 2), 0.85, 0.65, 0.78);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(2, 2), BLOOM_FAR, 0.65, 0.78);
   composer.addPass(new RenderPass(scene, camera));
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
 
-  const home = { target: new THREE.Vector3(0, -0.2, 0), distance: 40 };
+  const home = { target: new THREE.Vector3(0, DESKTOP.y, 0), distance: 40 };
   const goal = { target: home.target.clone(), distance: home.distance };
   let moving = false;
   let pixelCap = 1.75;
@@ -122,11 +128,17 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
       composer.setSize(w, h);
       camera.aspect = w / h;
       const halfFov = THREE.MathUtils.degToRad(FOV / 2);
-      const fitH = HALF_HEIGHT / Math.tan(halfFov);
+      const frame = w < DESKTOP_WIDTH ? PHONE : DESKTOP;
+      const fitH = frame.halfHeight / Math.tan(halfFov);
       const fitW = 6.4 / Math.tan(halfFov) / Math.min(camera.aspect, 1.2);
       home.distance = Math.max(fitH, fitW);
       controls.maxDistance = home.distance * 1.5;
-      if (goal.target.equals(home.target)) goal.distance = home.distance;
+      const atHome = goal.target.equals(home.target);
+      home.target.y = frame.y;
+      if (atHome) {
+        goal.target.copy(home.target);
+        goal.distance = home.distance;
+      }
       camera.updateProjectionMatrix();
     },
     focus(target, distance) {
@@ -157,6 +169,8 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
         if (controls.target.distanceTo(goal.target) < 0.01 && Math.abs(d - goal.distance) < 0.05) moving = false;
       }
       controls.update();
+      const far = THREE.MathUtils.smoothstep(controls.getDistance() / home.distance, 0.25, 0.8);
+      bloom.strength = THREE.MathUtils.lerp(BLOOM_NEAR, BLOOM_FAR, far);
       composer.render(dt);
     },
   };

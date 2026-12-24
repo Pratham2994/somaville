@@ -6,6 +6,7 @@ export interface Readout {
   label: string;
   value: string;
   unit?: string;
+  tip?: string;
 }
 
 export interface Organ {
@@ -17,6 +18,12 @@ export interface Organ {
   simplified: string;
   readouts(v: Vitals): Readout[];
 }
+
+export const TIPS = {
+  tired: 'Adenosine builds up while you are awake. Sleep clears it.',
+  alarm: 'How loud the signals are that your white cells send when they fight a germ. They cause much of the fever and ache.',
+  mgdl: 'mg/dL means milligrams of sugar in a decilitre (100 mL) of blood.',
+};
 
 const pct = (x: number) => String(Math.round(x * 100));
 
@@ -42,7 +49,7 @@ export const ORGANS: Record<OrganId, Organ> = {
     readouts: (v) => [
       { label: 'Feels awake', value: pct(v.feel), unit: '%' },
       { label: 'Actually performing', value: pct(v.perform), unit: '%' },
-      { label: 'Sleep pressure', value: pct(v.sleepPressure), unit: '%' },
+      { label: 'Tiredness built up', value: pct(v.sleepPressure), unit: '%', tip: TIPS.tired },
       { label: 'Tiredness signal blocked', value: pct(v.block), unit: '%' },
     ],
   },
@@ -93,7 +100,7 @@ export const ORGANS: Record<OrganId, Organ> = {
     simplified: 'The liver does many more jobs than this. The game shows only its sugar store. Estimates of how much it holds vary.',
     readouts: (v) => [
       { label: 'Stored sugar', value: v.glycogen.toFixed(0), unit: 'g' },
-      { label: 'Blood sugar', value: v.glucose.toFixed(0), unit: 'mg/dL' },
+      { label: 'Blood sugar', value: v.glucose.toFixed(0), unit: 'mg/dL', tip: TIPS.mgdl },
     ],
   },
   stomach: {
@@ -123,7 +130,7 @@ export const ORGANS: Record<OrganId, Organ> = {
     simplified: 'The game shows insulin only. A real pancreas also uses other hormones, such as glucagon, which raises blood sugar.',
     readouts: (v) => [
       { label: 'Insulin', value: (v.insulin / 6).toFixed(1), unit: 'x resting level' },
-      { label: 'Blood sugar', value: v.glucose.toFixed(0), unit: 'mg/dL' },
+      { label: 'Blood sugar', value: v.glucose.toFixed(0), unit: 'mg/dL', tip: TIPS.mgdl },
     ],
   },
   gut: {
@@ -231,7 +238,7 @@ export const ORGANS: Record<OrganId, Organ> = {
     ],
     simplified: 'One virus model stands in for a whole immune system. The vaccine in the game works better than real flu shots do.',
     readouts: (v) => [
-      { label: 'Alarm signals', value: pct(v.cytokine), unit: '%' },
+      { label: 'Body alarm', value: pct(v.cytokine), unit: '%', tip: TIPS.alarm },
       { label: 'Virus load', value: v.virusLog < 0 ? 'none' : virusCount(v.virusLog), unit: v.virusLog < 0 ? undefined : 'per mL' },
       { label: 'Defence readiness', value: pct(v.immunity), unit: '%' },
     ],

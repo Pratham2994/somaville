@@ -156,7 +156,7 @@ export const create: OrganFactory = () => {
   const path = coil();
   path.arcLengthDivisions = 1200;
 
-  const glass = glassMaterial(PALETTE.tint.gut, { rim: 0.65, base: 0.17, power: 1.7 });
+  const glass = glassMaterial(PALETTE.tint.gut, { rim: 0.5, base: 0.1, power: 1.7 });
   const pipe = new THREE.Mesh(new THREE.TubeGeometry(path, 800, RADIUS, 10), glass);
   pipe.renderOrder = 3;
   const coreMat = new THREE.MeshBasicMaterial();
@@ -167,8 +167,8 @@ export const create: OrganFactory = () => {
 
   const idle = new THREE.Color(0.2, 0.055, 0.03);
   const busy = new THREE.Color(0.95, 0.27, 0.09);
-  const dockIdle = new THREE.Color(0.5, 0.24, 0.17);
-  const dockBusy = new THREE.Color(1.5, 0.7, 0.25);
+  const dockIdle = new THREE.Color(1.3, 0.6, 0.2);
+  const dockBusy = new THREE.Color(2.6, 1.25, 0.4);
   return {
     group,
     pickables: [pipe],

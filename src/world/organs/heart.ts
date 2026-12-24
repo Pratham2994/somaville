@@ -112,7 +112,7 @@ export const create: OrganFactory = () => {
     min: [-0.8, -0.9, -0.6],
     max: [0.8, 0.5, 0.6],
     tint: PALETTE.tint.heart,
-    width: [0.04, 0.085],
+    width: [0.05, 0.1],
     fill: [0.15, 0.6],
     density: 34,
   });

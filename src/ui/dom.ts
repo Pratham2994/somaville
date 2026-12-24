@@ -15,3 +15,10 @@ export function get<T extends Element = HTMLElement>(root: ParentNode, selector:
 export function setText(el: Element, text: string): void {
   if (el.textContent !== text) el.textContent = text;
 }
+
+export function foldTip(button: HTMLElement, tip: HTMLElement): void {
+  button.onclick = () => {
+    tip.hidden = !tip.hidden;
+    button.setAttribute('aria-expanded', String(!tip.hidden));
+  };
+}

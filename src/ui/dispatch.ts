@@ -1,8 +1,7 @@
+import type { Action } from '../data/missions.ts';
 import { MEALS, type Body, type MealId } from '../sim/body.ts';
 import { get, html, setText } from './dom.ts';
 import { ICONS } from './icons.ts';
-
-export type Action = 'coffee' | 'water' | 'meal' | 'run' | 'sleep' | 'restroom' | 'flu' | 'shot';
 
 const ACTIONS: { id: Action; label: string; short?: string; icon: string }[] = [
   { id: 'coffee', label: 'Coffee', icon: ICONS.coffee },
@@ -64,6 +63,14 @@ export function createDispatch(root: HTMLElement, onAction: (id: Exclude<Action,
   });
 
   return {
+    // null shows every action.
+    reveal(ids: Set<Action> | null) {
+      for (const b of buttons) b.el.hidden = ids !== null && !ids.has(b.id);
+      el.style.setProperty('--columns', String(Math.min(4, buttons.filter((b) => !b.el.hidden).length)));
+    },
+    cue(target: Action | number | null) {
+      for (const b of buttons) b.el.classList.toggle('cue', b.id === target);
+    },
     update(b: Body) {
       for (const { id, el: button } of buttons) {
         const why = blocked(id, b);
@@ -76,7 +83,8 @@ export function createDispatch(root: HTMLElement, onAction: (id: Exclude<Action,
     },
     // Number keys pick a meal while the menu is open.
     press(n: number) {
-      (menu.hidden ? buttons[n - 1]?.el : meals[n - 1])?.click();
+      const button = menu.hidden ? buttons[n - 1]?.el : meals[n - 1];
+      if (!button?.hidden) button?.click();
     },
     closeMenu() {
       if (menu.hidden) return false;

@@ -75,12 +75,14 @@ function spine(): THREE.BufferGeometry[] {
 export const create: OrganFactory = () => {
   const group = new THREE.Group();
 
-  const frameMat = glassMaterial(PALETTE.tint.marrow, { rim: 0.3, base: 0.035, power: 1.6 });
+  const frameMat = glassMaterial(PALETTE.tint.marrow, { rim: 0.16, base: 0.02, power: 1.6 });
   // Only an outline: a full glass skull would fog the brain.
   const skull = new THREE.TorusGeometry(1, 0.03, 6, 72).scale(1.28, 1.24, 1).translate(0, 7.66, 0);
   const sternum = new THREE.CapsuleGeometry(0.13, 1.7, 4, 10).scale(1.1, 1, 0.5).translate(0, 3.35, 1.02);
   const frame = new THREE.Mesh(mergeGeometries([skull, sternum, ...spine(), ...sideOfFrame(-1), ...sideOfFrame(1)]), frameMat);
   frame.renderOrder = -1;
+  // The ribs cross the lungs and must not take their clicks.
+  frame.userData.headStart = -2;
   group.add(frame);
 
   const rods: [THREE.Vector3, THREE.Vector3][] = [
@@ -97,6 +99,7 @@ export const create: OrganFactory = () => {
     const r = i === 0 ? 0.04 : 0.075;
     return limb(a, b, r, r, 10);
   })), coreMat);
+  cores.userData.headStart = 1.2;
   group.add(cores);
 
   const city = new City({

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Route, Vitals } from '../sim/vitals.ts';
 import { HEART_PORTS, PALETTE } from './layout.ts';
+import { dots } from './organs/shapes.ts';
 import { beat, pulse } from './rhythm.ts';
 
 type P = readonly [number, number, number];
@@ -36,6 +37,9 @@ const SAMPLES = 420;
 const STRIDE = 6; // x, y, z, spread, oxygen, glow
 const STEP = 0.06;
 const REST_CO = 5;
+const MOTES = 260;
+// About what one strong cup leaves in the blood, in mg.
+const FULL_CAFFEINE = 100;
 
 const bed = (spread: number, ...via: P[]): Bed => ({ via, spread, oxygen: 0, speed: 0.28, glow: 1 });
 const flip = (x: number, pts: P[]) => pts.map(([a, b, c]): P => [a * x, b, c]);
@@ -129,6 +133,7 @@ function buildNetwork() {
     { route: 'other', weight: 0.25, path: [aorta, spleenArtery, bed(0.2, [2.1, 0.8, -0.2]), spleenVein, ...intoLiver] },
   ];
   const pulmonary: (Road | Bed)[][] = [];
+  const toBrain: THREE.Vector3[][] = [];
 
   for (const x of [1, -1]) {
     const leg = road(true, 0.065, flip(x, [
@@ -144,6 +149,9 @@ function buildNetwork() {
       [4.8, -2.8, 0.3], [4.55, -2, 0.4], [4.15, -0.5, 0.45], [3.8, 1.1, 0.5], [3.42, 2.8, 0.5], [3.05, 3.85, 0.35], [2.3, 4.3, 0.15], [1.1, 4.4, 0.15], [-0.35, 4.6, 0],
     ]), cavaTop);
     const carotid = road(true, 0.055, flip(x, [[0.25, 4.15, -0.15], [0.3, 4.8, 0.05], [0.3, 5.8, 0.15], [0.35, 6.7, 0.1]]), aorta);
+    const arch = aorta.points.slice(0, nearest(aorta.points, carotid.points[0]));
+    const dome = flip(x, [[0.4, 7.3, 0.25], [0.5, 7.9, 0.3]]).map((p) => new THREE.Vector3(...p));
+    toBrain.push(new THREE.CatmullRomCurve3([...arch, ...carotid.points, ...dome]).getSpacedPoints(SAMPLES));
     const jugular = road(false, 0.055, flip(x, [[0.7, 6.75, -0.2], [0.56, 5.9, -0.05], [0.5, 5.2, 0], [-0.35, 4.65, 0]]), cavaTop);
     const face = road(true, 0.04, flip(x, [[0.3, 6, 0.15], [0.65, 6.4, 0.6], [1, 6.95, 0.75], [1.12, 7.6, 0.6]]), carotid);
     const faceVein = road(false, 0.04, flip(x, [[1.25, 7.5, 0.2], [1.1, 6.8, 0.2], [0.6, 6.2, 0]]), jugular);
@@ -192,7 +200,7 @@ function buildNetwork() {
       loops.push({ route: s.route, weight: s.weight / 2, seconds: 12 * Math.sqrt(time / 32) });
     }
   }
-  return { loops, samples, rich: mergeGeometries(tubes.rich), poor: mergeGeometries(tubes.poor) };
+  return { loops, samples, toBrain, rich: mergeGeometries(tubes.rich), poor: mergeGeometries(tubes.poor) };
 }
 
 // Walks a closed loop of roads and beds and writes samples at equal time steps, so a cell only needs one phase number.
@@ -268,7 +276,7 @@ varying vec3 vView;
 varying float vWave;
 void main() {
   float rim = pow(1.0 - abs(dot(normalize(vNormal), normalize(vView))), 1.8);
-  gl_FragColor = vec4(uColor * (0.75 + 0.9 * rim + 0.9 * vWave), 0.3 + 0.55 * rim + 0.25 * vWave);
+  gl_FragColor = vec4(uColor * (0.5 + 0.6 * rim + 0.9 * vWave), 0.16 + 0.34 * rim + 0.3 * vWave);
 }`;
 
 const cellVertex = /* glsl */ `
@@ -283,10 +291,12 @@ varying vec3 vColor;
 void main() {
   vec4 mv = modelViewMatrix * vec4(position, 1.0);
   gl_Position = projectionMatrix * mv;
-  float size = mix(0.115, 0.145, aWhite) * (1.0 + 0.25 * aState.y);
+  // Close up, full-size cells pile into a white fog that hides the organ.
+  float far = smoothstep(8.0, 32.0, -mv.z);
+  float size = mix(0.4, 1.0, far) * mix(0.115, 0.145, aWhite) * (1.0 + 0.25 * aState.y);
   gl_PointSize = clamp(size * projectionMatrix[1][1] * uHeight * 0.5 / -mv.z, 2.0, 40.0);
-  vec3 blood = mix(uPoor, uRich, aState.x) * (0.42 + 0.75 * aState.y + 0.35 * uPulse * aState.x);
-  vColor = mix(blood, uWhite * 0.9, aWhite);
+  vec3 blood = mix(uPoor, uRich, aState.x) * (0.32 + 0.6 * aState.y + 0.35 * uPulse * aState.x);
+  vColor = mix(blood, uWhite * 0.9, aWhite) * mix(0.45, 1.0, far);
 }`;
 
 const cellFragment = /* glsl */ `
@@ -298,7 +308,7 @@ void main() {
 }`;
 
 export function createBlood(): { group: THREE.Group; update(v: Vitals, time: number, dt: number): void } {
-  const { loops, samples, rich, poor } = buildNetwork();
+  const { loops, samples, toBrain, rich, poor } = buildNetwork();
   const group = new THREE.Group();
 
   const beatPhase = { value: 0 };
@@ -370,6 +380,12 @@ export function createBlood(): { group: THREE.Group; update(v: Vitals, time: num
     return chance.length - 1;
   }
 
+  // Caffeine rides the same road as the blood: up the neck arteries, then out through the brain.
+  const motes = dots(new Float32Array(MOTES * 3), 0.5, new THREE.Color(PALETTE.window));
+  motes.renderOrder = 3;
+  group.add(motes);
+  const motePhase = Float32Array.from({ length: MOTES }, () => Math.random());
+
   let started = false;
   return {
     group,
@@ -412,6 +428,26 @@ export function createBlood(): { group: THREE.Group; update(v: Vitals, time: num
       geo.setDrawRange(0, count);
       positionAttr.needsUpdate = true;
       stateAttr.needsUpdate = true;
+
+      const dose = Math.min(1, v.caffeine / FULL_CAFFEINE);
+      motes.visible = dose > 0.01;
+      if (!motes.visible) return;
+      const moteCount = Math.ceil(MOTES * dose);
+      motes.geometry.setDrawRange(0, moteCount);
+      motes.material.color.set(PALETTE.window).multiplyScalar(1 + 1.6 * dose);
+      const moteAt = motes.geometry.attributes.position;
+      const moteShade = motes.geometry.attributes.color;
+      for (let i = 0; i < moteCount; i++) {
+        const t = (motePhase[i] = (motePhase[i] + speed * pace[i] * 0.16) % 1);
+        const at = toBrain[i % 2][Math.floor(t * SAMPLES)];
+        const inBrain = THREE.MathUtils.smoothstep(t, 0.72, 1);
+        const spread = 0.07 + 0.65 * inBrain;
+        moteAt.setXYZ(i, at.x + drift[i * 3] * spread, at.y + drift[i * 3 + 1] * spread, at.z + drift[i * 3 + 2] * spread);
+        const glow = Math.min(1, t * 10) * Math.min(1, (1 - t) * 6);
+        moteShade.setXYZ(i, glow, glow, glow);
+      }
+      moteAt.needsUpdate = true;
+      moteShade.needsUpdate = true;
     },
   };
 }

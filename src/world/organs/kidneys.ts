@@ -35,7 +35,7 @@ export const create: OrganFactory = () => {
     tint: PALETTE.tint.kidneys,
     glow: 0xffa06a,
     seed: 17,
-    width: [0.05, 0.1],
+    width: [0.06, 0.12],
     fill: [0.25, 0.75],
     density: 34,
   });

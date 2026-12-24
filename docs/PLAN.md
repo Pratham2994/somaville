@@ -35,11 +35,11 @@ The model steps in minutes of body time. The screen runs at real time; the playe
 |---|---|---|
 | Body model | Caffeine, sleep pressure, glucose and insulin, digestion, heart and blood flow, lungs, temperature, kidneys and bladder, flu and vaccine | done, 14 tests |
 | Stage | Renderer, bloom, orbit camera, sky and floor | done |
-| Districts | Brain, lungs, heart, liver, stomach, pancreas, gut, colon, kidneys, bladder, muscle, marrow and frame, immune | building |
-| Blood network | Vessels to every organ, flow shared by real organ blood share | building |
-| Glass body and assembly | Shell, picking, focus camera, label anchors | building |
-| UI and missions | HUD, inspector, labels, six missions, reports | building |
-| Sound | Quiet heartbeat | todo |
+| Districts | Brain, lungs, heart, liver, stomach, pancreas, gut, colon, kidneys, bladder, muscle, marrow and frame, immune | done |
+| Blood network | Vessels to every organ, flow shared by real organ blood share, caffeine motes | done |
+| Glass body and assembly | Shell, picking, focus camera, label anchors | done |
+| UI and missions | HUD, inspector, labels, six missions, reports, step-by-step reveal, change flashes, phone layout | done |
+| Sound | Quiet heartbeat | done, unchecked by ear |
 | Hosting | GitHub Pages | todo |
 
 ## Decisions
@@ -53,6 +53,9 @@ The model steps in minutes of body time. The screen runs at real time; the playe
 | 2026-12-24 | Organ blood shares use the OpenStax rest, mild and maximal exercise table | A real source for the "blood moves to muscle" lesson. |
 | 2026-12-24 | Flu uses the Baccam target-cell-limited model with its average fit values, plus a game starting dose and eclipse rate | Symptoms then start about 2 days after exposure, as CDC says. |
 | 2026-12-24 | "Feels awake" and "Actually performing" are shown as two bars | It is the clearest honest way to show that caffeine hides tiredness. Both are game formulas. |
+| 2026-12-24 | Mission 1 starts with tiredness at 0.45 (a short night) | One 5-hour night gives about 0.2 in the model; 0.45 makes the gap between feeling awake and performing visible. A game choice. |
+| 2026-12-24 | Brain blood flow is held at 750 mL/min and the other organs share the rest | The textbook table says brain supply does not change in exercise. |
+| 2026-12-24 | The alcohol comparison shows only between 17 and 24 hours awake | Those are the two published points. |
 | 2026-12-24 | The "brain uses 20 percent of energy" claim is not used | Its evidence is challenged (Herculano-Houzel 2012). |
 | 2026-12-24 | Heart output per day is derived from cardiac output (about 7,500 L), not the 14,000 L in one textbook page | The textbook figure does not match its own cardiac output. |
 

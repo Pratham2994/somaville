@@ -149,8 +149,8 @@ export const create: OrganFactory = () => {
     tint: 0x7d6a1e,
     glow: 0xffb52e,
     seed: 31,
-    width: [0.06, 0.12],
-    fill: [0.1, 0.5],
+    width: [0.08, 0.15],
+    fill: [0.15, 0.65],
     density: 28,
   });
 

@@ -33,7 +33,7 @@ export function createLabels(root: HTMLElement, onPick: (id: OrganId) => void) {
     button.onclick = () => onPick(id);
     button.onpointerenter = () => group.classList.add('hot');
     button.onpointerleave = () => group.classList.remove('hot');
-    return { id, side: SPOTS[id].side, button, group, line, dot, ax: 0, ay: 0, y: NaN, goal: 0, shown: false };
+    return { id, side: SPOTS[id].side, button, group, line, dot, ax: 0, ay: 0, y: NaN, goal: 0, shown: false, wanted: true };
   });
   type Label = (typeof labels)[number];
   const byId = new Map(labels.map((l) => [l.id, l]));
@@ -58,8 +58,9 @@ export function createLabels(root: HTMLElement, onPick: (id: OrganId) => void) {
   }
 
   return {
-    toggle() {
-      return !root.classList.toggle('off');
+    show(ids: readonly OrganId[]) {
+      for (const l of labels) l.wanted = ids.includes(l.id);
+      root.classList.toggle('off', ids.length === 0);
     },
     select(id: OrganId | null) {
       root.classList.toggle('has-selection', id !== null);
@@ -72,13 +73,13 @@ export function createLabels(root: HTMLElement, onPick: (id: OrganId) => void) {
       if (root.classList.contains('off')) return;
       const top = area.top + area.gap / 2;
       const bottom = area.bottom - area.gap / 2;
-      const gap = Math.min(area.gap, (bottom - top) / (sides[1].length - 1));
+      const gap = Math.min(area.gap, (bottom - top) / Math.max(1, ...sides.map((side) => side.filter((l) => l.wanted).length - 1)));
       const fits = gap >= MIN_GAP;
       for (const a of anchors) {
         const l = byId.get(a.id)!;
         l.ax = a.x;
         l.ay = a.y;
-        l.shown = fits && a.visible && a.y > area.top - 40 && a.y < area.bottom + 40 && a.x > area.left - 60 && a.x < area.right + 60;
+        l.shown = l.wanted && fits && a.visible && a.y > area.top - 40 && a.y < area.bottom + 40 && a.x > area.left - 60 && a.x < area.right + 60;
       }
       for (const side of sides) spread(side, top, bottom, gap);
       const ease = 1 - Math.exp(-dt * 14);

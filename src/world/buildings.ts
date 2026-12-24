@@ -16,16 +16,23 @@ export interface CityOptions {
 }
 
 const vertex = /* glsl */ `
+#define MIN_WINDOW 7.0
 attribute float aSeed;
+uniform float uDensity;
+uniform float uHeight;
 varying vec3 vWorld; // organ-local, so windows stay put when the district moves
 varying vec3 vNormal;
 varying float vSeed;
+varying float vLod;
 void main() {
   vec4 lp = instanceMatrix * vec4(position, 1.0);
   vWorld = lp.xyz;
   vNormal = normalize(mat3(instanceMatrix) * normal);
   vSeed = aSeed;
   gl_Position = projectionMatrix * viewMatrix * modelMatrix * lp;
+  // From far away windows merge in pairs until each is a few pixels wide, or they would shimmer and turn to grey dust.
+  float pixels = projectionMatrix[1][1] * uHeight * 0.5 / (gl_Position.w * uDensity);
+  vLod = clamp(log2(MIN_WINDOW / pixels), 0.0, 3.0);
 }`;
 
 const fragment = /* glsl */ `
@@ -38,21 +45,29 @@ uniform float uBoost;
 varying vec3 vWorld;
 varying vec3 vNormal;
 varying float vSeed;
+varying float vLod;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float windows(vec2 at) {
+  vec2 id = floor(at);
+  vec2 f = fract(at);
+  float h = hash(id + vSeed * 37.0);
+  float lit = step(h, clamp(uActivity, 0.05, 1.0));
+  float flick = 0.78 + 0.22 * sin(uTime * (1.0 + h * 3.0) + h * 40.0);
+  float pane = step(0.2, f.x) * step(f.x, 0.8) * step(0.25, f.y) * step(f.y, 0.75);
+  return pane * lit * flick * (1.5 + 1.3 * hash(id + 3.1));
+}
 void main() {
   vec3 n = normalize(vNormal);
   float wall = 1.0 - step(0.5, abs(n.y));
   float u = abs(n.x) > 0.5 ? vWorld.z : vWorld.x;
   vec2 cell = vec2(u, vWorld.y) * uDensity;
-  vec2 id = floor(cell);
-  vec2 f = fract(cell);
-  float h = hash(id + vSeed * 37.0);
-  float lit = step(h, clamp(uActivity, 0.05, 1.0));
-  float flick = 0.78 + 0.22 * sin(uTime * (1.0 + h * 3.0) + h * 40.0);
-  float win = step(0.2, f.x) * step(f.x, 0.8) * step(0.25, f.y) * step(f.y, 0.75);
+  float level = floor(vLod);
+  cell *= exp2(-level);
+  float glow = mix(windows(cell), windows(cell * 0.5), smoothstep(0.3, 0.7, vLod - level)) * (1.0 + 0.75 * vLod);
   float diff = 0.3 + 0.7 * max(dot(n, normalize(vec3(-0.4, 0.8, 0.5))), 0.0);
-  vec3 col = uTint * diff * 0.55;
-  col += uGlow * win * wall * lit * flick * (1.5 + 1.3 * hash(id + 3.1)) * uBoost;
+  float far = min(vLod, 1.5);
+  vec3 col = uTint * diff * (0.55 - 0.2 * far);
+  col += uGlow * vec3(1.0, 1.0 - 0.2 * far, 1.0 - 0.42 * far) * glow * wall * uBoost;
   col += uGlow * 0.18 * (1.0 - wall) * step(0.9, n.y) * uActivity * uBoost;
   gl_FragColor = vec4(col, 1.0);
 }`;
@@ -86,6 +101,7 @@ export class City {
         uTime: { value: 0 },
         uDensity: { value: o.density ?? 26 },
         uBoost: { value: 1 },
+        uHeight: { value: 900 },
       },
     });
     const mesh = new THREE.InstancedMesh(geo, this.mat, o.count);
@@ -119,6 +135,10 @@ export class City {
     geo.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seeds, 1));
     mesh.instanceMatrix.needsUpdate = true;
     mesh.frustumCulled = false;
+    const size = new THREE.Vector2();
+    mesh.onBeforeRender = (renderer) => {
+      this.mat.uniforms.uHeight.value = renderer.getSize(size).y;
+    };
     this.mesh = mesh;
   }
 

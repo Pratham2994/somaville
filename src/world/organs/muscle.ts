@@ -53,7 +53,9 @@ void main() {
   float spark = exp(-d * 55.0) * step(fract(vSeed * 57.0), 0.22 + 0.6 * uWork);
   col += vec3(2.2, 1.15, 0.45) * spark * (0.55 + 0.9 * uWork);
   float a = (0.42 + 0.25 * uWork + 0.4 * spark) * vShow;
-  gl_FragColor = vec4(col * uBoost, a);
+  // At rest the districts lead. The first effort brings the fibres up.
+  float awake = mix(0.27, 1.0, smoothstep(0.0, 0.35, uWork));
+  gl_FragColor = vec4(col * uBoost * awake, a * mix(0.7, 1.0, awake));
 }`;
 
 interface Bundle {
@@ -157,7 +159,7 @@ export const create: OrganFactory = () => {
   const mesh = new THREE.Mesh(fibres(), mat);
   mesh.frustumCulled = false;
   mesh.renderOrder = 5;
-  const glass = glassMaterial(PALETTE.tint.muscle, { rim: 0.35, base: 0.015, power: 2.6 });
+  const glass = glassMaterial(PALETTE.tint.muscle, { rim: 0.2, base: 0.01, power: 2.6 });
   const sleeve = new THREE.Mesh(sleeves(), glass);
   sleeve.renderOrder = 6;
   group.add(mesh, sleeve);

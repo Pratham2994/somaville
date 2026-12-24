@@ -150,14 +150,14 @@ export const create: OrganFactory = () => {
   const spin = new THREE.Vector3(0.6, 0.7, 0.38).normalize();
 
   const city = new City({
-    count: 100,
+    count: 120,
     // The right-hand strip stops at the heart notch.
     inside: (x, y, z) => (x < 0 || x > 1.28) && ((Math.abs(x) - 1.35) / 0.68) ** 2 + (y / 1.16) ** 2 + (z / 0.66) ** 2 < 1,
     min: [-2, -1.4, -0.66],
     max: [2, 1.1, 0.66],
     tint: PALETTE.tint.lungs,
-    width: [0.05, 0.11],
-    fill: [0.05, 0.24],
+    width: [0.07, 0.15],
+    fill: [0.08, 0.42],
     seed: 21,
   });
   city.mesh.position.set(0, 2.95, 0.05);

@@ -1,10 +1,16 @@
 import { advance, catchFlu, DAY, hourOfDay, newBody, type Body, type MealId } from '../sim/body.ts';
 import { vitals, type Vitals } from '../sim/vitals.ts';
+import type { OrganId } from '../world/layout.ts';
 import { virusCount } from './organs.ts';
 import type { Fact } from './sources.ts';
 
 export const SYMPTOMS_AT = 0.1;
 const NO_VIRUS = -1;
+// How long the clock stays slow after the fever starts, before the mission suggests speeding up again.
+const FEVER_WATCH = 4 * 60;
+
+export type Action = 'coffee' | 'water' | 'meal' | 'run' | 'sleep' | 'restroom' | 'flu' | 'shot';
+export type VitalId = 'hr' | 'rr' | 'glucose' | 'caffeine' | 'pressure' | 'feel' | 'perform' | 'temp' | 'bladder' | 'virus' | 'alarm';
 
 export interface Peak {
   value: number;
@@ -22,7 +28,8 @@ export interface Stats {
   mealT: number | null;
   meal: MealId | null;
   caffeine: Peak;
-  lift: { feel: number; perform: number };
+  // At the caffeine peak: the scores with coffee, and what the same body would score without it.
+  peakScores: { feel: number; perform: number; feelWithout: number; performWithout: number };
   glucose: Peak;
   glucoseBackT: number | null;
   hr: number;
@@ -33,6 +40,7 @@ export interface Stats {
   lowPerform: number;
   fluT: number | null;
   symptomsT: number | null;
+  feverT: number | null;
   fever: Peak;
   hottest: number;
   virus: Peak;
@@ -41,6 +49,7 @@ export interface Stats {
 
 const freshFlu = () => ({
   symptomsT: null,
+  feverT: null,
   fever: { value: 0, t: 0 },
   hottest: 0,
   virus: { value: NO_VIRUS, t: 0 },
@@ -59,7 +68,7 @@ export function newStats(b: Body): Stats {
     mealT: null,
     meal: null,
     caffeine: { value: 0, t: b.t },
-    lift: { feel: 0, perform: 0 },
+    peakScores: { feel: v.feel, perform: v.perform, feelWithout: v.feel, performWithout: v.perform },
     glucose: { value: 0, t: b.t },
     glucoseBackT: null,
     hr: v.hr,
@@ -88,7 +97,7 @@ export function track(s: Stats, b: Body, v: Vitals): void {
   if (b.caffBlood > s.caffeine.value) {
     raise(s.caffeine, b.caffBlood, b.t);
     const without = vitals({ ...b, caffBlood: 0 });
-    s.lift = { feel: v.feel - without.feel, perform: v.perform - without.perform };
+    s.peakScores = { feel: v.feel, perform: v.perform, feelWithout: without.feel, performWithout: without.perform };
   }
   if (s.mealT !== null) {
     raise(s.glucose, v.glucose, b.t);
@@ -102,6 +111,7 @@ export function track(s: Stats, b: Body, v: Vitals): void {
   s.lowPerform = Math.min(s.lowPerform, v.perform);
   if (s.fluT !== null && b.flu) {
     if (s.symptomsT === null && v.cytokine > SYMPTOMS_AT) s.symptomsT = b.t;
+    if (s.feverT === null && v.cytokine > SYMPTOMS_AT && v.fever > 1) s.feverT = b.t;
     raise(s.virus, v.virusLog, b.t);
     raise(s.fever, v.fever, b.t);
     s.hottest = Math.max(s.hottest, v.temp);
@@ -121,11 +131,20 @@ export interface Line {
   note: string;
 }
 
+export interface Step {
+  text: string;
+  // The button to highlight: an action, or a clock speed in body minutes per second.
+  press?: Action | number;
+}
+
 export interface Mission {
   id: string;
   title: string;
   brief: string;
-  hint: string;
+  // What this mission adds to the screen. Everything from earlier missions stays.
+  adds: { vitals: VitalId[]; actions: Action[] };
+  labels: OrganId[];
+  next(c: Context): Step;
   start(): Body;
   // The body eats, sleeps and uses the restroom by itself.
   routine?: boolean;
@@ -139,8 +158,8 @@ export interface Mission {
 
 const mins = (from: number, to: number) => `${Math.round(to - from)} min`;
 const days = (from: number, to: number) => `day ${((to - from) / DAY).toFixed(1)}`;
-const points = (x: number) => `${Math.round(x * 100)} points`;
 const pct = (x: number) => `${Math.round(x * 100)}%`;
+const gain = (from: number, to: number) => `${pct(from)} to ${pct(to)}`;
 
 export const clock = (t: number) => {
   const m = Math.floor(hourOfDay(t) * 60 + 1e-6);
@@ -162,9 +181,14 @@ export const MISSIONS: Mission[] = [
   {
     id: 'coffee',
     title: 'Morning coffee',
-    brief: 'It is 07:00 after a short night. Wake the city up and see what coffee really does.',
-    hint: 'Drink a coffee, then speed up the clock to 10 min/s.',
-    start: () => newBody(7, 0.28),
+    brief: 'It is 07:00 and you slept only 5 hours. Wake the city up and see what coffee really does.',
+    adds: { vitals: ['caffeine', 'feel', 'perform', 'pressure', 'hr'], actions: ['coffee'] },
+    labels: ['brain', 'stomach', 'heart'],
+    next: ({ s }) =>
+      s.coffees === 0
+        ? { text: 'Press Coffee to drink a cup.', press: 'coffee' }
+        : { text: 'Run the clock at 10 min/s. Compare Feels awake with Actually performing.', press: 10 },
+    start: () => newBody(7, 0.45),
     goals: [
       { text: 'Drink a coffee', done: ({ s }) => s.coffees > 0 },
       { text: 'Watch caffeine in the blood pass 70 mg', done: ({ s }) => s.caffeine.value >= 70 },
@@ -172,12 +196,13 @@ export const MISSIONS: Mission[] = [
     ],
     debrief({ b, s }) {
       const toBed = ((23 - hourOfDay(b.t) + 24) % 24) * 60;
+      const p = s.peakScores;
       const left = (b.caffBlood + b.caffGut) * 0.5 ** (toBed / 300);
       return [
         { label: 'Most caffeine in the blood', value: `${Math.round(s.caffeine.value)} mg`, note: `At ${clock(s.caffeine.t)}, ${mins(s.firstCoffeeT ?? s.startT, s.caffeine.t)} after the first cup.` },
         { label: 'Still there at 23:00', value: `${Math.round(left)} mg`, note: 'If you drink no more. Half of it leaves about every 5 hours.' },
-        { label: 'How awake you felt', value: `+${points(s.lift.feel)}`, note: 'The lift from caffeine at its peak.' },
-        { label: 'How well you performed', value: `+${points(s.lift.perform)}`, note: 'A smaller lift. Coffee hides tiredness, it does not remove it.' },
+        { label: 'How awake you felt', value: gain(p.feelWithout, p.feel), note: 'Without and with coffee, when caffeine was highest.' },
+        { label: 'How well you performed', value: gain(p.performWithout, p.perform), note: 'A smaller lift. Coffee hides tiredness, it does not remove it.' },
       ];
     },
     facts: [
@@ -189,7 +214,12 @@ export const MISSIONS: Mission[] = [
     id: 'sugar',
     title: 'Sugar rush',
     brief: 'Noon. Toast and juice is mostly fast sugar. Follow it from the foundry to the blood and out again.',
-    hint: 'Open Meal and pick Toast and juice. Then try 10 min/s.',
+    adds: { vitals: ['glucose'], actions: ['meal'] },
+    labels: ['stomach', 'gut', 'pancreas', 'liver', 'muscle'],
+    next: ({ s }) =>
+      s.meal !== 'quick'
+        ? { text: 'Open Meal and pick Toast and juice.', press: 'meal' }
+        : { text: 'Run the clock at 10 min/s and follow Blood sugar up and down.', press: 10 },
     start: () => newBody(12, 0.2),
     goals: [
       { text: 'Eat toast and juice', done: ({ s }) => s.meal === 'quick' },
@@ -215,7 +245,12 @@ export const MISSIONS: Mission[] = [
     id: 'bus',
     title: 'Catch the bus',
     brief: '08:30. The bus is leaving. Run for it and watch the city move its blood to the Power Grid.',
-    hint: 'Press Run and keep the clock at 1 min/s. It is over fast.',
+    adds: { vitals: ['rr'], actions: ['run'] },
+    labels: ['muscle', 'heart', 'lungs', 'brain', 'skin'],
+    next: ({ b, s }) => {
+      if (b.runLeft > 0) return { text: 'Watch Heart rate and Breathing. The run is over fast.' };
+      return s.hr < 150 ? { text: 'Press Run for the bus.', press: 'run' } : { text: 'Now rest, and watch the heart slow down.' };
+    },
     start: () => newBody(8.5, 0.12),
     goals: [
       { text: 'Get the heart to 150 bpm', done: ({ s }) => s.hr >= 150 },
@@ -237,7 +272,9 @@ export const MISSIONS: Mission[] = [
     id: 'allnighter',
     title: 'All-nighter',
     brief: '22:00 after a long day. Keep the city awake until 07:00. Coffee is allowed.',
-    hint: 'Stay awake. Watch the gap between how awake you feel and how you perform.',
+    adds: { vitals: ['bladder'], actions: ['water', 'sleep', 'restroom'] },
+    labels: ['brain', 'heart', 'stomach', 'kidneys', 'bladder'],
+    next: () => ({ text: 'Run the clock at 10 min/s and stay awake. Watch the gap between how awake you feel and how you perform.', press: 10 }),
     noRoutine: true,
     // A body that woke at 07:00.
     start: () => ({ ...newBody(22, 0.6), awakeMin: 15 * 60 }),
@@ -249,25 +286,33 @@ export const MISSIONS: Mission[] = [
     debrief: ({ v, s }) => [
       { label: 'Time awake', value: `${Math.round(v.awakeHours)} hours`, note: `Like roughly ${v.bac.toFixed(2)}% blood alcohol for your reactions.` },
       { label: 'Lowest performance', value: pct(s.lowPerform), note: `You felt ${pct(v.feel)} awake at the end.` },
-      { label: 'Coffee', value: `${s.coffees} ${s.coffees === 1 ? 'cup' : 'cups'}`, note: s.coffees ? `About ${s.coffees * 95} mg of caffeine. It hid the pressure for a while.` : 'None. You did it the hard way.' },
-      { label: 'Sleep pressure', value: pct(v.sleepPressure), note: 'It rose all night. Only sleep brings it down.' },
+      { label: 'Coffee', value: `${s.coffees} ${s.coffees === 1 ? 'cup' : 'cups'}`, note: s.coffees ? `About ${s.coffees * 95} mg of caffeine. It hid the tiredness for a while.` : 'None. You did it the hard way.' },
+      { label: 'Tiredness built up', value: pct(v.sleepPressure), note: 'It rose all night. Only sleep brings it down.' },
     ],
     facts: [
       { text: '17 hours awake slows you down like about 0.05% blood alcohol. 24 hours is like about 0.10%.', source: 'awake' },
-      { text: 'Sleep pressure falls much faster in sleep than it builds up while you are awake.', source: 'sleepPressure' },
+      { text: 'Tiredness clears much faster in sleep than it builds up while you are awake.', source: 'sleepPressure' },
     ],
   },
   {
     id: 'flu',
     title: 'Flu season',
     brief: 'One virus gets past the gates. Watch the invasion, the alarm and the win.',
-    hint: 'Catch the flu, then use 1 hr/s. The body eats and sleeps by itself.',
+    adds: { vitals: ['temp'], actions: ['flu'] },
+    labels: ['immune', 'lungs', 'skin', 'brain', 'heart'],
+    next({ b, s }) {
+      if (s.fluT === null) return { text: 'Press Catch flu to let the virus in.', press: 'flu' };
+      if (s.symptomsT !== null && s.feverT === null) return { text: 'Symptoms have started. Fever comes next. Run the clock at 1 hr/s.', press: 60 };
+      if (s.feverT === null) return { text: 'Symptoms take about 2 days. Run the clock at 1 hr/s. The body eats and sleeps by itself.', press: 60 };
+      if (b.t - s.feverT < FEVER_WATCH) return { text: 'Watch Core temperature, Body alarm and Heart rate.' };
+      return { text: 'The fight takes days. Run the clock at 1 hr/s.', press: 60 };
+    },
     routine: true,
     start: () => newBody(9),
     goals: [
       { text: 'Catch the flu', done: ({ s }) => s.fluT !== null },
       { text: 'See the virus load reach its peak', done: ({ v, s }) => s.symptomsT !== null && v.virusLog < s.virus.value - 0.1 },
-      { text: 'Recover: alarm signals back under 2%', done: ({ v, s }) => s.alarm > SYMPTOMS_AT && v.cytokine < 0.02 },
+      { text: 'Recover: Body alarm back under 2%', done: ({ v, s }) => s.alarm > SYMPTOMS_AT && v.cytokine < 0.02 },
     ],
     debrief({ s }) {
       const from = s.fluT ?? s.startT;
@@ -287,7 +332,14 @@ export const MISSIONS: Mission[] = [
     id: 'shot',
     title: 'Shot in the arm',
     brief: 'Train the guards first, then let the same virus in. Compare the two fights.',
-    hint: 'Get the flu shot, then use 1 day/s. The body eats and sleeps by itself.',
+    adds: { vitals: [], actions: ['shot'] },
+    labels: ['immune', 'lungs', 'skin', 'brain', 'heart'],
+    next({ b, s }) {
+      if (b.vaccinatedAt === null) return { text: 'Press Flu shot to train the guards.', press: 'shot' };
+      if (b.t - b.vaccinatedAt < 14 * DAY) return { text: 'Training takes 14 days. Run the clock at 1 day/s. The body eats and sleeps by itself.', press: DAY };
+      if (s.fluT === null || s.fluT - b.vaccinatedAt < 14 * DAY) return { text: 'The guards are ready. Press Catch flu.', press: 'flu' };
+      return { text: 'Give the guards 10 days. Run the clock at 1 day/s.', press: DAY };
+    },
     routine: true,
     start: () => newBody(9),
     goals: [
@@ -301,7 +353,7 @@ export const MISSIONS: Mission[] = [
       return [
         { label: 'Peak virus with the shot', value: `${virusCount(s.virus.value)} per mL`, note: 'The trained guards kept it down.' },
         { label: 'Peak virus without it', value: `${virusCount(without)} per mL`, note: `About ${Number((10 ** (without - s.virus.value)).toPrecision(2))} times more, in the same body.` },
-        { label: 'Alarm signals', value: pct(s.alarm), note: s.symptomsT === null ? 'Too low to feel ill.' : 'Enough to feel ill for a while.' },
+        { label: 'Body alarm', value: pct(s.alarm), note: s.symptomsT === null ? 'Too low to feel ill.' : 'Enough to feel ill for a while.' },
         { label: 'A fair warning', value: 'Real shots leak more', note: 'Vaccinated people can still get flu. The game vaccine works better than a real one.' },
       ];
     },

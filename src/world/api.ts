@@ -5,6 +5,7 @@ import type { OrganId } from './layout.ts';
 export interface OrganView {
   group: THREE.Group;
   // Meshes that select this organ when clicked. The world tags them with the organ id.
+  // userData.headStart, in body units, lets a small part win over what lies in front of it. Negative makes it lose.
   pickables: THREE.Object3D[];
   // Called every frame. time is real seconds, dt is real seconds since the last frame.
   update(v: Vitals, time: number, dt: number): void;

@@ -54,7 +54,8 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     let organ: OrganId | null = null;
     let nearest = Infinity;
     for (const { object, distance } of hits) {
-      const depth = distance + (((object as THREE.Mesh).material as THREE.Material).transparent ? GLASS_PENALTY : 0);
+      const glass = ((object as THREE.Mesh).material as THREE.Material).transparent;
+      const depth = distance + (glass ? GLASS_PENALTY : 0) - (object.userData.headStart ?? 0);
       if (depth >= nearest) continue;
       nearest = depth;
       organ = object.userData.organ;
@@ -147,7 +148,8 @@ export function createWorld(canvas: HTMLCanvasElement): World {
     },
     labelAnchors() {
       for (const anchor of anchors) {
-        spot.set(...SPOTS[anchor.id].pos).applyMatrix4(camera.matrixWorldInverse);
+        const { pos, anchor: touch = pos } = SPOTS[anchor.id];
+        spot.set(...touch).applyMatrix4(camera.matrixWorldInverse);
         anchor.visible = spot.z < 0;
         spot.applyMatrix4(camera.projectionMatrix);
         anchor.x = (spot.x * 0.5 + 0.5) * canvas.clientWidth;
