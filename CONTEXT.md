@@ -8,7 +8,7 @@ Last updated: 2026-12-25, during the night of the version 3 build.
 
 1. `git clone https://github.com/Pratham2994/somaville.git`, then `npm install`, then `npm run dev` and open http://localhost:5173/.
 2. Read `CLAUDE.md` (commands, rules), then `docs/PLAN.md` (the idea, the rules of the design, the decisions), then `docs/FACTS.md` (every number with its source).
-3. Checks that must stay green: `npm run typecheck`, `npm test` (38 tests), `npm run build`.
+3. Checks that must stay green: `npm run typecheck`, `npm test` (42 tests), `npm run build`.
 
 ## What this is now
 
@@ -67,12 +67,10 @@ It also praised three things, so nobody should break them: the organ cards are t
 
 ## Next
 
-1. Get the owner's view of the free play and act on it. Nothing else is settled until that happens.
+1. **Give a player more to do. This is the owner's verdict on the free play, given on 25 December after seeing it run: "it's good, just feels like there's a lot less to do."** The look and the idea are approved. What is thin is the number of things worth trying and what they lead to. The model knows far more than the screen lets you touch: a hot or cold room, salt, a scare, a flu shot, a sprint instead of a jog, standing up fast. More than that, nothing you do leaves a mark, so there is no way to set two things against each other and watch them fight, which is the whole pleasure the owner asked for. Read the body's state in `src/sim/body.ts` and count how much of it a player can never reach. Start there, not with new buttons.
 2. Give him arms that reach. A hand on the glass and a real arm swing are the same piece of work, and both the drink and the run are waiting on it. The mesh has no skinning weights, so this is the decision: weight the arm in `scripts/anatomy.py`, or keep bending it in the shader and move the cut windows out of the folds.
 3. Try it on a real phone.
-4. Give a player a reason to come back. The model knows far more than the screen shows, and there is no way to set two things against each other and watch them fight, which is the whole pleasure the owner asked for.
-5. Only then, more things to give him: a hot day, salt, a scare, a flu shot (the model already has vaccination).
-6. Ask the owner about hosting it publicly and about the name.
+4. Ask the owner about hosting it publicly and about the name.
 
 ## How the night of the 25th was built (reuse it)
 

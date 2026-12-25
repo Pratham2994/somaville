@@ -10,6 +10,7 @@ Free play on a real human body. You pour coffee, water or juice into a man whose
 - Typecheck: `npm run typecheck`
 - Build: `npm run build`
 - Screenshot with real WebGL: `node scripts/shot.mjs "<url>" shots/<name>.png [waitMs] [w] [h] ["js"]`
+- Drive every action and check for errors: `node scripts/tour.mjs` (needs `npm run dev` running; writes `shots/tour/`, prints fps and page errors)
 - Rebuild the body (rarely needed): see the top of `scripts/anatomy.py`, then `node scripts/shrink-glb.mjs public/body.glb`. It needs Blender 5.2 and two BodyParts3D sets.
 
 ## Where things live
