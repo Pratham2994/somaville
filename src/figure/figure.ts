@@ -47,11 +47,16 @@ export interface Mood {
   turn: number;
   knees: number;
   shiver: number;
+  // Where he is in the stride, in radians, and how much of the jog shows, 0 to 1.
+  stride: number;
+  run: number;
   stain: number;
 }
 
 export interface Figure {
   group: THREE.Group;
+  // Turns and nods with him on the neck. Anything held to his mouth belongs in here.
+  head: THREE.Group;
   parts: Record<Part, THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>>;
   openings: Opening[];
   // Points on the closed skin, for sweat.
@@ -138,7 +143,9 @@ export async function loadFigure(url: string): Promise<Figure> {
       emissive: PAINT[part],
       emissiveIntensity: 0,
     });
-    dress(mat, glass ? 'glass' : part in CODE ? (part as keyof typeof CODE) : 'plain');
+    // The bladder is a ball built at the origin and carried to the pelvis by its mesh, so it is
+    // the one part whose vertices are not body units.
+    dress(mat, glass ? 'glass' : part in CODE ? (part as keyof typeof CODE) : 'plain', false, part !== 'bladder');
     if (!glass) mark(mat, outside);
     const mesh = new THREE.Mesh(geo, mat);
     if (glass) mesh.renderOrder = 3;
@@ -180,7 +187,9 @@ export async function loadFigure(url: string): Promise<Figure> {
     for (let i = 0; i < position.count; i += 7) {
       const [x, y, z] = [position.getX(i), position.getY(i), position.getZ(i)];
       const forehead = y > 15.42 && y < 15.95 && z > 1.35;
-      const chest = y > 11.5 && y < 13.6 && Math.abs(x) > 1.3 && Math.abs(x) < 1.75 && z > 1.2;
+      // Clear of the opening in his chest on one side and of the swing of the arm on the other:
+      // a drop takes its place from posed(), which knows nothing of the jog.
+      const chest = y > 11.5 && y < 13.6 && Math.abs(x) > 1.28 && Math.abs(x) < 1.5 && z > 1.2;
       const temple = y > 14.6 && y < 15.4 && Math.abs(x) > 0.5 && z > 0.9 && z < 1.6;
       if ((forehead || chest || temple) && normal.getZ(i) > 0.25) sweatSpots.push(new THREE.Vector3(x, y, z));
     }
@@ -202,6 +211,7 @@ export async function loadFigure(url: string): Promise<Figure> {
 
   return {
     group,
+    head: face.head,
     parts,
     openings,
     sweatSpots,
@@ -234,6 +244,7 @@ export async function loadFigure(url: string): Promise<Figure> {
       pose.y += (mood.turn - pose.y) * quick;
       pose.z += (mood.knees - pose.z) * quick;
       pose.w = mood.shiver;
+      uniforms.uRun.value.set(mood.stride, mood.run);
       face.head.rotation.set(pose.x, pose.y, 0);
       face.head.position.set(NECK.x + pose.w, NECK.y, NECK.z);
       face.look(mood.eyes, dt);

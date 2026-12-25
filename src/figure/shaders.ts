@@ -24,6 +24,8 @@ export const uniforms = {
   uGone: { value: 0 },
   // Nod forward, turn to the left, both in radians. Knees together 0 to 1. Shiver in body units.
   uPose: { value: new THREE.Vector4() },
+  // Where he is in the stride, in radians, and how much of the jog shows, 0 to 1.
+  uRun: { value: new THREE.Vector2() },
 };
 
 const vertexHead = /* glsl */ `
@@ -31,6 +33,39 @@ const vertexHead = /* glsl */ `
 varying vec3 vBody;
 uniform float uBreath;
 uniform vec4 uPose;
+uniform vec2 uRun;
+// One hinge across the body. A negative angle swings what hangs below it forward.
+mat3 hinge(float t) {
+  float c = cos(t);
+  float s = sin(t);
+  return mat3(1.0, 0.0, 0.0, 0.0, c, s, 0.0, -s, c);
+}
+// A jog on the spot: the knee of one leg folds while the other stands straight under him, and
+// the arms swing against them. Both hinges turn about the same axis, so only their height counts.
+// The knee bends between the window in the thigh and the one in the calf, because a cut that is
+// stretched across a fold tears into a smear.
+// The arm has to be told from the body beside it, and the gap between the two runs in as it
+// climbs. Half an arm swinging and half of it standing still tears the arm open, and the same
+// line drawn a finger's width too far in takes the edge of a thigh or a foot with it.
+vec2 jogAngles(vec3 p) {
+  float side = p.x < 0.0 ? -1.0 : 1.0;
+  float ph = uRun.x + (side > 0.0 ? 0.0 : PI);
+  float up = max(0.0, sin(ph));
+  up *= up * (3.0 - 2.0 * up);
+  float gap = mix(1.95, 1.53, smoothstep(8.5, 10.4, p.y));
+  // Below the armpit there is daylight between the arm and the body, so the line can be a sharp
+  // one. Above it they are one piece of skin, and only a wide, soft blend keeps the chest whole.
+  float soft = 0.04 + 0.5 * smoothstep(10.6, 12.0, p.y);
+  float arm = smoothstep(gap - soft, gap + soft, abs(p.x)) * smoothstep(0.3, 1.0, p.y) * smoothstep(14.1, 13.2, p.y);
+  return vec2(1.1 * up * uRun.y * smoothstep(4.45, 3.55, p.y), -0.5 * sin(ph) * uRun.y * arm);
+}
+vec3 jog(vec3 p) {
+  vec2 a = jogAngles(p);
+  vec3 knee = vec3(0.0, 4.0, 0.25);
+  vec3 shoulder = vec3(0.0, 13.3, 0.6);
+  p = knee + hinge(a.x) * (p - knee);
+  return shoulder + hinge(a.y) * (p - shoulder);
+}
 mat3 headTurn(float k) {
   float a = uPose.x * k;
   float b = uPose.y * k;
@@ -48,7 +83,7 @@ vec3 pose(vec3 p) {
   p.x -= sign(p.x) * 0.24 * knee * smoothstep(0.0, 0.5, abs(p.x));
   p.z += 0.22 * knee;
   p.x += uPose.w * (0.4 + 0.6 * smoothstep(2.0, 14.0, p.y));
-  return p;
+  return uRun.y > 0.0 ? jog(p) : p;
 }`;
 
 // Everything that is seen through a cut needs this, the figure's own parts and the drink alike,
@@ -230,21 +265,25 @@ const BUMP: Partial<Record<keyof typeof CODE, string>> = {
   lungs: '0.09 * ripple(vBody, 11.0) + 0.04 * ripple(vBody, 25.0)',
 };
 
-// Gives a standard material the shared pose, and its own colour rules.
-export function dress(mat: THREE.Material, code: keyof typeof CODE, still = false) {
+// Gives a standard material the shared pose, and its own colour rules. A part whose vertices are
+// not in body units, because its mesh carries it into place instead, must be left out of the pose:
+// it would read its own small numbers as a spot down by the ankles and ride the leg away.
+export function dress(mat: THREE.Material, code: keyof typeof CODE, still = false, posed = true) {
   // three.js shares a program between materials whose patch has the same source text, and these all do.
-  mat.customProgramCacheKey = () => code;
+  mat.customProgramCacheKey = () => (posed ? code : `${code} loose`);
   const outside = code === 'skin' || code === 'shorts';
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms, still && { uBlush: { value: 0 }, uFever: { value: 0 } });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', vertexHead)
-      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nobjectNormal = headTurn(neck(position.y)) * objectNormal;')
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+        ${posed ? `objectNormal = headTurn(neck(position.y)) * objectNormal;
+        if (uRun.y > 0.0) objectNormal = hinge(dot(jogAngles(position), vec2(1.0))) * objectNormal;` : ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vBody = position;
         ${code === 'skin' || code === 'cavity' ? `// The chest rises with the breath.
         transformed.z += 0.075 * uBreath * exp(-pow((position.y - 12.3) / 1.1, 2.0)) * smoothstep(1.9, 1.3, abs(position.x)) * step(0.9, position.z);` : ''}
-        transformed = pose(transformed);`);
+        ${posed ? 'transformed = pose(transformed);' : ''}`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', fragmentHead)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${CODE[code]}`);

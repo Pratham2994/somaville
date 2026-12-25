@@ -3,7 +3,7 @@ import { SOURCES } from './data/sources.ts';
 import { loadFigure, type Opening, type Part } from './figure/figure.ts';
 import { chance, createSwarm, GULLET, LIPS, LIVER, ride, road, soak, spot, within } from './figure/grains.ts';
 import { createCupful, createPool, createSpill, createStream, createSweat } from './figure/liquid.ts';
-import { onlyInside } from './figure/shaders.ts';
+import { NECK, onlyInside } from './figure/shaders.ts';
 import { createStudio } from './figure/studio.ts';
 import { createLife, DRINKS, type Drink, type News } from './play/life.ts';
 import { ORGANS } from './play/organs.ts';
@@ -93,21 +93,25 @@ for (const d of drips) {
   d.color.set(0xe3b53a);
   d.drip();
 }
-figure.group.add(stomach.mesh, bladder.mesh, sip.mesh, pour.mesh, ...drips.map((d) => d.mesh));
+figure.group.add(stomach.mesh, bladder.mesh, sip.mesh, ...drips.map((d) => d.mesh));
+// The pour hangs between the rim and his lips. Both of those ride on the head, so it has to as well.
+pour.mesh.position.copy(NECK).negate();
+figure.head.add(pour.mesh);
 const sweat = createSweat(figure);
 const spill = createSpill(figure);
 
 // He drinks from a glass, so the drink itself is what the player sees, whichever one they picked.
 // The glass is lifted and tipped to his mouth, which is what reads as a man taking a drink.
-const CUP_H = 0.56;
-const CUP_R = 0.24;
+const CUP_H = 0.46;
+const CUP_R = 0.195;
 const cup = new THREE.Group();
 const cupful = createCupful(CUP_R * 0.7, CUP_H - 0.08);
 const UP = new THREE.Vector3(0, 1, 0);
-// Along the glass, from base to rim. Tipped it points down and in at his mouth; at rest it
-// stands almost straight, held low and further out.
-const TIPPED = new THREE.Vector3(-0.66, 0.76, -0.13).normalize();
-const RESTING = new THREE.Vector3(-0.24, 0.95, -0.14).normalize();
+// Along the glass, from base to rim. A man brings a glass up in front of his face, so the base
+// stands forward of the rim as well as out to his left. Laid flat across the cheek instead, the
+// glass read as a dark patch stuck on him from every angle.
+const TIPPED = new THREE.Vector3(-0.4, 0.86, -0.31).normalize();
+const RESTING = new THREE.Vector3(-0.14, 0.97, -0.2).normalize();
 // The pour leaves the low side of the rim, so the base stands a glass back along it and a radius
 // up the other way. Placing the glass by that point keeps the pour where the drink really leaves it.
 const AT_LIPS = new THREE.Vector3()
@@ -116,10 +120,22 @@ const AT_LIPS = new THREE.Vector3()
   .normalize()
   .multiplyScalar(CUP_R)
   .add(spot(...LIP))
-  .addScaledVector(TIPPED, -CUP_H);
-const HELD_LOW = AT_LIPS.clone().add(new THREE.Vector3(0.14, -0.46, 0.14));
+  .addScaledVector(TIPPED, -CUP_H)
+  // The glass hangs off the head, so it keeps the rim at his mouth however he turns.
+  .sub(NECK);
+// Where the hand waits between drinks: down at the collarbone and out in front of him.
+const HELD_LOW = AT_LIPS.clone().add(new THREE.Vector3(0.22, -1.05, 0.34));
 const tip = { on: new THREE.Quaternion().setFromUnitVectors(UP, TIPPED), off: new THREE.Quaternion().setFromUnitVectors(UP, RESTING) };
-const glass = new THREE.MeshStandardMaterial({ color: 0xeef2f1, roughness: 0.1, side: THREE.DoubleSide, transparent: true, depthWrite: false });
+const glass = new THREE.MeshStandardMaterial({ color: 0xeef2f1, roughness: 0.08, side: THREE.DoubleSide, transparent: true, depthWrite: false });
+// A flat wash of white read as a card taped to his face. Real glass is seen only where you look
+// along it: the rim, and the walls that turn away from you.
+glass.customProgramCacheKey = () => 'tumbler';
+glass.onBeforeCompile = (shader) => {
+  shader.fragmentShader = shader.fragmentShader.replace(
+    '#include <color_fragment>',
+    '#include <color_fragment>\n    diffuseColor.a *= 0.06 + 1.5 * pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), 2.0);',
+  );
+};
 {
   const wall = [[0, 0], [0.19, 0], [0.203, 0.03], [0.216, 0.3], [CUP_R, CUP_H], [0.202, CUP_H], [0.192, 0.3], [0.172, 0.07], [0, 0.055]].map(([x, y]) => new THREE.Vector2(x, y));
   const shell = new THREE.Mesh(new THREE.LatheGeometry(wall, 40), glass);
@@ -131,7 +147,7 @@ const glass = new THREE.MeshStandardMaterial({ color: 0xeef2f1, roughness: 0.1, 
   cupful.mesh.position.y = 0.07;
   cup.add(shell, cupful.mesh);
   cup.visible = false;
-  figure.group.add(cup);
+  figure.head.add(cup);
 }
 
 // What the grains show, and one grain for each: 1.5 mg of caffeine, 1 g of sugar, 2 g of food, 0.2 g of alcohol.
@@ -516,6 +532,11 @@ const paper = DAY.clone();
 const sky = new THREE.Color();
 let beat = 0;
 let breath = 0;
+// The jog: where he is in the stride, and how much of it shows. About 1.4 strides a second,
+// which is the pace of an easy run. It eases in and out so he never snaps into the step.
+const STRIDE = 8.9;
+let stride = 0;
+let runs = 0;
 // How far the glass has come up to his mouth, 0 to 1.
 let raised = 0;
 const cupUp = new THREE.Vector3();
@@ -529,9 +550,12 @@ function carriage(body: Body, v: Vitals, fever: number) {
   // About 5 mm at the worst of a fever, fast and not quite regular.
   const shiver = 0.05 * Math.max(0, (fever - 0.3) / 0.7) * (Math.sin(time * 26) + 0.5 * Math.sin(time * 41)) * 0.67;
   const knees = smoothstep(body.bladder, 380, 600);
+  // Drinking: the head turns to the glass on his left and tips back, and comes down again after.
+  const toGlass = 0.14 * raised;
+  const tipBack = -0.3 * raised;
   // The shader spreads the wet patch from this, so a full 1 would soak the whole garment.
   const stain = life.stain() * 0.6;
-  if (body.asleep) return { eyes: 0, nod: 0.4, turn: 0.14, knees: knees * 0.4, shiver, stain };
+  if (body.asleep) return { eyes: 0, nod: 0.4 + tipBack, turn: 0.14 + toGlass, knees: knees * 0.4, shiver, stain };
   const heavy = smoothstep(v.sleepPressure, 0.4, 0.95);
   // One cup blocks about a third of the tiredness signal. On the face that third has to read
   // as awake again, so it counts more than it measures. Above the lids it only widens the eyes a little.
@@ -539,8 +563,8 @@ function carriage(body: Body, v: Vitals, fever: number) {
   const droop = Math.max(0, heavy - lift);
   return {
     eyes: clamp(0.9 - 0.8 * droop + 0.1 * lift, 0, 1),
-    nod: 0.32 * droop * (0.6 + 0.4 * Math.sin(time * 0.6)) - 0.1 * lift,
-    turn: time < awayUntil ? 0.5 : 0,
+    nod: 0.32 * droop * (0.6 + 0.4 * Math.sin(time * 0.6)) - 0.1 * lift + tipBack,
+    turn: (time < awayUntil ? -0.5 : 0) + toGlass,
     knees,
     shiver,
     stain,
@@ -560,7 +584,9 @@ function draw(dt: number) {
   sound.update(beat, chest, pouring !== null, life.fill());
   // Running drives blood to the muscle, alcohol opens the skin. Either one shows as a flush.
   const flush = Math.max(0, (v.shares.muscle - 0.2) / 0.5, Math.min(1, v.bac / 0.05) * 0.8);
-  figure.live({ beat, breath: chest, flush, fever, ...carriage(body, v, fever) }, dt);
+  runs += ((running && !calm.matches ? 1 : 0) - runs) * (1 - Math.exp(-dt * 3));
+  if (runs > 0.002) stride = (stride + dt * STRIDE) % (Math.PI * 2);
+  figure.live({ beat, breath: chest, flush, fever, stride, run: runs, ...carriage(body, v, fever) }, dt);
   sweat.update(Math.min(1, fever * 0.9 + body.exertion), time, dt);
   spill.update(life.stain() > 0.92, time, dt);
 
@@ -595,7 +621,7 @@ function draw(dt: number) {
   if (cup.visible) {
     cup.position.lerpVectors(HELD_LOW, AT_LIPS, raised);
     cup.quaternion.slerpQuaternions(tip.off, tip.on, raised);
-    glass.opacity = 0.5 * raised;
+    glass.opacity = raised;
     cupful.update(cupUp.set(0, 1, 0).applyQuaternion(turned.copy(cup.quaternion).invert()), raised);
   }
   const open: Record<string, boolean> = {
@@ -625,7 +651,10 @@ function draw(dt: number) {
   studio.camera.setViewOffset(innerWidth, innerHeight, 0, innerHeight * (tall ? 0.07 : 0.045), innerWidth, innerHeight);
   studio.camera.position.set(view.x + Math.sin(view.turn) * far, eye + far * view.tilt, Math.cos(view.turn) * far);
   studio.camera.lookAt(view.x, eye, 0);
-  figure.group.position.y = FEET + (running && !calm.matches ? 0.1 * Math.abs(Math.sin(time * 8)) : 0);
+  // Both feet are down where the stride turns over, so the bounce is at nothing there and his
+  // feet keep the floor. It stays small because the whole-man shot leaves barely a finger's
+  // width over his head, and a higher bounce takes the top of his skull off the frame.
+  figure.group.position.y = FEET + 0.08 * runs * Math.sin(stride) ** 2;
 
   document.body.classList.toggle('wide', view.far > 34);
   hud(body, v, running);
@@ -677,6 +706,6 @@ function frame(now: number) {
 
 addEventListener('resize', studio.resize);
 studio.resize();
-if (import.meta.env.DEV) Object.assign(window, { life, organsAt, pick, goal });
+if (import.meta.env.DEV) Object.assign(window, { figure, life, organsAt, pick, goal });
 document.body.classList.add('ready');
 requestAnimationFrame(frame);

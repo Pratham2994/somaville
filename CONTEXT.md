@@ -28,6 +28,7 @@ Version 1 was a glowing neon city inside a glass body. The owner rejected it: ba
 - Real liquid: it pours down the gullet, splashes into the stomach, stands and sloshes, colours the gut, and drips to the bladder through the ureters.
 - A real studio: a paper cove, four lamps, a soft shadow at his feet, and light that follows the hour of the day.
 - The inside is lit through the cut and almost nowhere else, so a thing deep in him is darker than a thing at the rim. That, and not a cast shadow, is what gives the cavity depth. Every lamp stands in front of him, so an organ's shadow would always fall behind what you can see.
+- He moves when something happens to him. He lifts his chin and turns his head toward the glass to drink, and turns away when he will take no more. He jogs on the spot when he runs, and the jog stops completely under `prefers-reduced-motion`.
 - The camera opens on the whole man, holds, then comes in to his trunk by itself. It gives way to the player for good the moment they drag or zoom.
 - Coffee and sugar ride the vessels as grains. Alcohol does not: it sits spread through all of his water, head to calf, and drains at the liver at a pace that never changes while the caffeine knot beside it shrinks with the pile.
 - The required BodyParts3D credit and every source sit in one About panel, with a note that the anatomy was changed, which CC BY 4.0 asks for.
@@ -36,7 +37,7 @@ Version 1 was a glowing neon city inside a glass body. The owner rejected it: ba
 
 A subagent that had not built it played it as a picky first-time player on 2026-12-25. Its findings that are already fixed are in git. These are the ones left, worst first. They are worth more than any plan in this file.
 
-- He never moves. He runs at 173 beats a minute standing perfectly still, and he sleeps bolt upright with his eyes shut, which reads as a corpse. This is the largest thing wrong with the game now.
+- He never moves. PART OF THIS IS NOW FIXED: he lifts his chin and turns his head to drink, and he jogs on the spot when he runs. He still sleeps bolt upright with his eyes shut, which reads as a corpse, and there is still no hand on the glass. See "Known gaps" for what the jog cost.
 - The face is the least real thing in a game about a real body: a bald dummy with a faint smirk, painted eyes, no ears, and a melted nose in profile. It is the first thing a player sees.
 - Nothing accumulates, so there is no reason to come back. A session is: pour, read one line, fast forward, leave. The model underneath carries glucose, insulin, glycogen, lactate, blood alcohol, sleep pressure, bladder volume and core temperature, and a player sees almost none of it.
 - The muscle windows in the arm and legs read as flayed red patches with hard outlines, not as muscle. They are asymmetric, on one arm and one leg.
@@ -53,6 +54,10 @@ It also praised three things, so nobody should break them: the organ cards are t
 
 - The owner has seen the body and the look and likes them. They have NOT yet seen the free play of version 3. Their judgement decides what comes next.
 - Not checked: a real phone, Safari, Firefox, a weak GPU, sound by ear, a screen reader.
+- No hand holds the glass. His arms hang at his sides while a glass floats at his mouth. It is the biggest thing left in the drink, and it needs an arm rig, which the run wants as well.
+- The jog is a heel kick, not a knee lift, so it reads from the side and only moderately from the front. Every place a limb would bend is occupied by a cut window, and a window stretched across a fold smears. The knee is the one fold that fits. A real hip swing needs skinning weights on the mesh, or the thigh window moved.
+- The jog bounce is held to 0.08 units because the whole-man shot leaves only about 8 px over his head at 1440x900. A real jog bounce needs `PORTRAIT.far` about 3% wider.
+- Sweat and grains do not know about the jog, because `figure.posed()` mirrors only the head and the shiver. During a run a sweat drop can sit a little off the skin. Mirroring the jog masks in TypeScript means a second copy of every number that can drift out of step with the shader, which is a bad trade unless the numbers live in one place and are interpolated into the GLSL the way `NECK` already is.
 - The lungs still read as smooth wax. The honest cure is the lobar fissures, and nobody has wanted to guess where they sit on this mesh. The lobes do exist as separate hulls in `scripts/anatomy.py`, so the data is there.
 - The cut in the top of his head is lit now, but it still reads as a bowl sawn off the skull.
 - Grains do not take the inside light, so a grain deep in the pelvis is as bright as one at the rim. `shaders.ts` exports `INSIDE_LIGHT` if that is wanted. It is a taste call: they are markers, not matter.
@@ -63,7 +68,7 @@ It also praised three things, so nobody should break them: the organ cards are t
 ## Next
 
 1. Get the owner's view of the free play and act on it. Nothing else is settled until that happens.
-2. Make him move. Running on the spot and sleeping standing up is the biggest thing wrong with the game, and the pose system in `src/figure/shaders.ts` already carries nod, turn, knees and shiver, so the way in exists.
+2. Give him arms that reach. A hand on the glass and a real arm swing are the same piece of work, and both the drink and the run are waiting on it. The mesh has no skinning weights, so this is the decision: weight the arm in `scripts/anatomy.py`, or keep bending it in the shader and move the cut windows out of the folds.
 3. Try it on a real phone.
 4. Give a player a reason to come back. The model knows far more than the screen shows, and there is no way to set two things against each other and watch them fight, which is the whole pleasure the owner asked for.
 5. Only then, more things to give him: a hot day, salt, a scare, a flu shot (the model already has vaccination).
