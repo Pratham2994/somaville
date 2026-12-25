@@ -27,26 +27,51 @@ Version 1 was a glowing neon city inside a glass body. The owner rejected it: ba
 - The brain card shows two numbers, how awake he feels and how well he reacts, so the player can discover by playing that coffee does not make a drunk man sober.
 - Real liquid: it pours down the gullet, splashes into the stomach, stands and sloshes, colours the gut, and drips to the bladder through the ureters.
 - A real studio: a paper cove, four lamps, a soft shadow at his feet, and light that follows the hour of the day.
-- The required BodyParts3D credit and every source sit in one About panel.
+- The inside is lit through the cut and almost nowhere else, so a thing deep in him is darker than a thing at the rim. That, and not a cast shadow, is what gives the cavity depth. Every lamp stands in front of him, so an organ's shadow would always fall behind what you can see.
+- The camera opens on the whole man, holds, then comes in to his trunk by itself. It gives way to the player for good the moment they drag or zoom.
+- Coffee and sugar ride the vessels as grains. Alcohol does not: it sits spread through all of his water, head to calf, and drains at the liver at a pace that never changes while the caffeine knot beside it shrinks with the pile.
+- The required BodyParts3D credit and every source sit in one About panel, with a note that the anatomy was changed, which CC BY 4.0 asks for.
+
+## What a fresh critic said, playing it cold
+
+A subagent that had not built it played it as a picky first-time player on 2026-12-25. Its findings that are already fixed are in git. These are the ones left, worst first. They are worth more than any plan in this file.
+
+- He never moves. He runs at 173 beats a minute standing perfectly still, and he sleeps bolt upright with his eyes shut, which reads as a corpse. This is the largest thing wrong with the game now.
+- The face is the least real thing in a game about a real body: a bald dummy with a faint smirk, painted eyes, no ears, and a melted nose in profile. It is the first thing a player sees.
+- Nothing accumulates, so there is no reason to come back. A session is: pour, read one line, fast forward, leave. The model underneath carries glucose, insulin, glycogen, lactate, blood alcohol, sleep pressure, bladder volume and core temperature, and a player sees almost none of it.
+- The muscle windows in the arm and legs read as flayed red patches with hard outlines, not as muscle. They are asymmetric, on one arm and one leg.
+- Grains read as confetti sitting on top of organs, not as things inside anything. The stomach reads as laboratory glassware with a hard specular dot.
+- Turning is clamped to about 66 degrees each way, so a player can never walk round him. In a sandbox that is the wrong kind of wall.
+- Zoom ignores the pointer, so it comes in on his hip. About twelve wheel clicks bury the camera inside blank thigh skin, and there is no way to reset the view.
+- Flu does almost nothing on a human timescale, and the line says "let some days pass", which asks a player to hold a button on faith.
+- Sound is off by default and the only sign of it is a small crossed-out speaker in a corner, so none of the sound work is ever heard.
+- His hands poke through the button bar in every desktop shot. The mobile framing is better than the desktop one.
+
+It also praised three things, so nobody should break them: the organ cards are the best writing in the project, the second tap going one organ deeper is a genuinely good idea, and coffee reaching the brain while the skull opens is the one moment that makes a player want to try something else.
 
 ## Known gaps
 
 - The owner has seen the body and the look and likes them. They have NOT yet seen the free play of version 3. Their judgement decides what comes next.
 - Not checked: a real phone, Safari, Firefox, a weak GPU, sound by ear, a screen reader.
-- Alcohol has no grains in the blood, so it shows only as the flush and the amber liquid.
+- The lungs still read as smooth wax. The honest cure is the lobar fissures, and nobody has wanted to guess where they sit on this mesh. The lobes do exist as separate hulls in `scripts/anatomy.py`, so the data is there.
+- The cut in the top of his head is lit now, but it still reads as a bowl sawn off the skull.
+- Grains do not take the inside light, so a grain deep in the pelvis is as bright as one at the rim. `shaders.ts` exports `INSIDE_LIGHT` if that is wanted. It is a taste call: they are markers, not matter.
+- The caffeine half-life does not read from watching the swarm. At a 5 hour half-life the first hour loses 21 grains and the fourth loses 17, which no one sees. What does read is that the alcohol is gone while the coffee is still there.
 - Beer carries no sugar in the model, and alcohol does not block the liver's sugar making. Both are marked as game choices.
 - The name Somaville means "body town", but the town is gone.
 
 ## Next
 
-1. Get the owner's view of the free play and act on it.
-2. Try it on a real phone.
-3. More things that mix well: a hot day, salt, a scare, a flu shot (the model already has vaccination).
-4. Ask the owner about hosting it publicly and about the name.
+1. Get the owner's view of the free play and act on it. Nothing else is settled until that happens.
+2. Make him move. Running on the spot and sleeping standing up is the biggest thing wrong with the game, and the pose system in `src/figure/shaders.ts` already carries nod, turn, knees and shiver, so the way in exists.
+3. Try it on a real phone.
+4. Give a player a reason to come back. The model knows far more than the screen shows, and there is no way to set two things against each other and watch them fight, which is the whole pleasure the owner asked for.
+5. Only then, more things to give him: a hot day, salt, a scare, a flu shot (the model already has vaccination).
+6. Ask the owner about hosting it publicly and about the name.
 
 ## How the night of the 25th was built (reuse it)
 
-The lead (a weaker model) wrote the briefs and checked the work; every piece of code was written by Opus 5.6 subagents at medium effort, each owning its own files so they never clashed: the play layer and reactions, the liquid and particles, the face, alcohol in the model, the studio light, and the inside of the body. Each brief said "you are the better engineer here, override my design where you see better, and say so in your report". Each agent verified its own work by driving the real page with Playwright and reading its own pictures. That worked well: three of the six found the real cause of a problem the lead had mis-stated.
+The lead (a weaker model) wrote the briefs and checked the work; every piece of code was written by Opus 5.6 subagents at medium effort, each owning its own files so they never clashed: the play layer and reactions, the liquid and particles, the face, alcohol in the model, the studio light, and the inside of the body. Each brief said "you are the better engineer here, override my design where you see better, and say so in your report". Each agent verified its own work by driving the real page with Playwright and reading its own pictures. That worked well: most of them found the real cause of a problem the lead had mis-stated. Two examples worth keeping. The pale wall inside the cut was blamed on the cavity lining and on the light level; it was his own skin, because the cut only removes what lies in front of a plane, so the far wall of his chest survived and you were looking at the outside of it through the hole. Organ shadows were asked for twice and are worthless here, because every lamp stands in front of him. The lead's own job is to look at the real page with its own eyes afterwards and say what it sees, not to trust the report.
 
 ## Owner preferences (their global rules, in case this account does not have them)
 

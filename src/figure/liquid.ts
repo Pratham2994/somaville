@@ -180,7 +180,8 @@ function createSplash(color: THREE.Color, uTime: { value: number }, uAt: { value
 
 // Liquid that runs along a path, with a front and an end of its own.
 // surface tells it where the pool it falls into stands, so it stops at the water line instead of running on under it.
-export function createStream(path: THREE.Curve<THREE.Vector3>, radius: number, seconds: number, surface?: () => number) {
+// inAir is for the pour between the glass and his mouth: it hangs in the room, so nothing shades it.
+export function createStream(path: THREE.Curve<THREE.Vector3>, radius: number, seconds: number, surface?: () => number, inAir = false) {
   const uniforms = {
     uColor: { value: new THREE.Color() },
     uFront: { value: 0 },
@@ -204,9 +205,12 @@ export function createStream(path: THREE.Curve<THREE.Vector3>, radius: number, s
         varying vec3 vN;
         varying float vFat;
         varying vec3 vAt;
+        varying vec3 vEye;
         void main() {
           vAt = position;
-          float wave = 0.72 + 0.28 * sin(uv.x * 24.0 - uTime * 11.0) * sin(uv.x * 9.0 - uTime * 5.0);
+          // A falling drink picks up speed, so it is fat where it leaves the lip and thin further down,
+          // and the swell travels with it instead of standing still.
+          float wave = (0.74 + 0.30 * sin(uv.x * 21.0 - uTime * 9.5) * sin(uv.x * 8.0 - uTime * 4.1)) * mix(1.12, 0.70, uv.x);
           // Drops that slide down a thin pipe, for the ureters.
           float ride = fract(uv.x * 3.0 - uTime * 0.4);
           float bead = 0.26 + 0.74 * exp(-pow((ride - 0.5) / 0.13, 2.0));
@@ -214,7 +218,9 @@ export function createStream(path: THREE.Curve<THREE.Vector3>, radius: number, s
           float nose = sqrt(clamp((uFront - uv.x) / 0.03, 0.0, 1.0)) * sqrt(clamp((uv.x - uEnd) / 0.03, 0.0, 1.0));
           vFat = mix(wave, bead, uDrops) * nose;
           vN = normalize(normalMatrix * normal);
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position - normal * ${radius.toFixed(4)} * (1.0 - vFat), 1.0);
+          vec4 mv = modelViewMatrix * vec4(position - normal * ${radius.toFixed(4)} * (1.0 - vFat), 1.0);
+          vEye = -mv.xyz;
+          gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: /* glsl */ `
         ${INSIDE_LIGHT}
@@ -224,14 +230,24 @@ export function createStream(path: THREE.Curve<THREE.Vector3>, radius: number, s
         varying vec3 vN;
         varying float vFat;
         varying vec3 vAt;
+        varying vec3 vEye;
         void main() {
           if (vFat < 0.02) discard;
           // The drink ends in the pool, not under it.
           float under = uLine - vAt.y;
           if (under > 0.03) discard;
           vec3 n = normalize(vN);
-          float light = 0.68 + 0.3 * n.y + 0.4 * pow(max(dot(n, ${KEY}), 0.0), 20.0);
-          gl_FragColor = vec4(uColor * light * roomLight(vAt), uFade * smoothstep(0.03, -0.01, under));
+          vec3 e = normalize(vEye);
+          vec3 key = ${KEY};
+          vec3 col = uColor * (0.6 + 0.95 * max(dot(n, key), 0.0) + 0.25 * n.y);
+          // Almost everything you see on a dark drink is light thrown back off it, not its own colour.
+          // Without this, coffee is a black line. The swell of the wave is what the light rides on,
+          // so the shine travels down the stream as the drink does.
+          float wet = 0.35 + 1.15 * smoothstep(0.55, 1.1, vFat);
+          float round = 1.0 - abs(dot(n, e));
+          col += mix(vec3(0.84, 0.86, 0.88), uColor * 5.0, 0.3) * pow(round, 3.4) * 0.6 * wet;
+          col += vec3(1.0) * pow(max(dot(reflect(-e, n), key), 0.0), 34.0) * 1.5 * wet;
+          gl_FragColor = vec4(col * ${inAir ? '1.0' : 'roomLight(vAt)'}, uFade * smoothstep(0.03, -0.01, under));
           #include <colorspace_fragment>
         }`,
     });
@@ -249,6 +265,7 @@ export function createStream(path: THREE.Curve<THREE.Vector3>, radius: number, s
   mesh.add(splash);
   // Where the drink lands: where the path meets the water line, or the end of the path when the pool stands lower.
   const steps = path.getSpacedPoints(60);
+  const pooled = typeof surface === 'function';
   const lands = (line: number) => {
     const i = steps.findIndex((p) => p.y <= line);
     if (i === 0) return null;
@@ -287,11 +304,79 @@ export function createStream(path: THREE.Curve<THREE.Vector3>, radius: number, s
       uniforms.uEnd.value = on && !uniforms.uDrops.value ? -0.05 : end;
       uniforms.uTime.value = now;
       mesh.visible = end < front;
-      // With no pool to fall into, nothing stops the stream. app.ts may also still pass the old height band.
-      const line = typeof surface === 'function' ? surface() : -1e3;
+      // With no pool to fall into, nothing stops the stream and nothing breaks on it.
+      const line = pooled ? surface!() : -1e3;
       uniforms.uLine.value = line;
       const at = lands(line);
-      splash.visible = at !== null && on && front > at && !uniforms.uDrops.value;
+      splash.visible = pooled && at !== null && on && front > at && !uniforms.uDrops.value;
+    },
+  };
+}
+
+// The drink standing in the glass he lifts. The glass tips, the drink does not: its surface is a
+// plane that stays level in the room, which is the whole difference between a vessel and a lump.
+export function createCupful(radius: number, height: number) {
+  const uniforms = {
+    uColor: { value: new THREE.Color() },
+    // Which way is up, in the glass's own space, and how far up the surface stands along it.
+    uUp: { value: new THREE.Vector3(0, 1, 0) },
+    uLevel: { value: 0 },
+    uFade: { value: 0 },
+  };
+  const mesh = new THREE.Mesh(
+    new THREE.CylinderGeometry(radius, radius * 0.92, height, 28, 1).translate(0, height / 2, 0),
+    new THREE.ShaderMaterial({
+      uniforms,
+      transparent: true,
+      depthWrite: false,
+      vertexShader: /* glsl */ `
+        varying vec3 vAt;
+        varying vec3 vN;
+        varying vec3 vEye;
+        void main() {
+          vAt = position;
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          vN = normalize(normalMatrix * normal);
+          vEye = -mv.xyz;
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: /* glsl */ `
+        uniform vec3 uColor;
+        uniform vec3 uUp;
+        uniform float uLevel;
+        uniform float uFade;
+        varying vec3 vAt;
+        varying vec3 vN;
+        varying vec3 vEye;
+        void main() {
+          float below = uLevel - dot(vAt, uUp);
+          if (below < 0.0) discard;
+          vec3 n = normalize(vN);
+          vec3 e = normalize(vEye);
+          float far = 1.0 - exp(-below * 5.0);
+          vec3 col = uColor * mix(1.7, 0.72, far) * (0.6 + 0.55 * max(dot(n, ${KEY}), 0.0));
+          col += vec3(1.0) * pow(max(dot(reflect(-e, n), ${KEY}), 0.0), 36.0) * 0.6;
+          // The waterline is the one edge of a drink that always catches the room.
+          float line = 1.0 - smoothstep(0.0, 0.028, below);
+          col = mix(col, mix(uColor * 2.2, vec3(1.0), 0.3), line * 0.9);
+          // A pale drink lets the room through it, a dark one keeps it.
+          float dense = 0.56 + 0.44 * (1.0 - dot(uColor, vec3(0.3, 0.5, 0.2)));
+          gl_FragColor = vec4(col, uFade * max(min(dense, 1.0), line));
+          #include <colorspace_fragment>
+        }`,
+    }),
+  );
+  return {
+    mesh,
+    color: uniforms.uColor.value,
+    // up is the room's up turned into the glass's space. fade takes the drink away with the glass.
+    update(up: THREE.Vector3, fade: number) {
+      const steep = Math.max(0.2, up.y);
+      // The surface climbs to the lip as the glass tips, and never over it.
+      const high = Math.max(0.12, height * 0.97 - radius * Math.sqrt(1 - steep * steep) / steep);
+      uniforms.uUp.value.copy(up);
+      uniforms.uLevel.value = high * steep;
+      uniforms.uFade.value = fade;
     },
   };
 }

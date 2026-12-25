@@ -22,10 +22,18 @@
       <p><span class="clock"></span><span class="day"></span></p>
       <button class="fast" aria-label="Hold to make time run fast"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.500 6.500L19 12l-6.500 5.500zM5 6.500l6.500 5.500L5 17.500z"/></svg></button>
     </div>
-    <button class="about" aria-expanded="false" aria-label="About this game"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.6"/><path d="M12 11.2v5.4M12 7.6h.01"/></svg></button>
-    <section class="guide" hidden aria-label="About this game">
+    <button class="about" aria-expanded="false" aria-label="How to play, and about this game"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.6"/><path d="M12 11.2v5.4M12 7.6h.01"/></svg></button>
+    <section class="guide" hidden aria-label="How to play, and about this game">
       <button class="close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.500 6.500l11 11M17.500 6.500l-11 11"/></svg></button>
-      <h2>About</h2>
+      <h2>How to play</h2>
+      <ul class="how">
+        <li>Hold a button at the bottom to pour. One tap gives one cup.</li>
+        <li>Drag to turn him. Pinch or scroll to come closer.</li>
+        <li>Tap an organ to read what it does. Tap it again to go one layer deeper.</li>
+        <li>Hold the arrows at the top left to make time run fast, or run backwards.</li>
+      </ul>
+      <p>There is nothing to win. Try things, and watch where they go.</p>
+      <h3>About</h3>
       <p>Somaville is a game to learn with. It is not medical advice. Ask a doctor about your own body.</p>
       <p>
         The body is real anatomy:
@@ -47,7 +55,7 @@
       <button class="run" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="15" cy="4.7" r="1.7"/><path d="M6.5 10.200l3.2-2.7 4 .8-2.7 5 3.3 2.7-1.3 4.5"/><path d="M13.7 8.300l2 2.9 3.3.3M10.3 14.500l-1.8 3-4 .2"/></svg><span>Run</span></button>
       <button class="sleep" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 14.200A8 8 0 0 1 9.8 4.500a8 8 0 1 0 9.7 9.700z"/></svg><span>Sleep</span></button>
       <button class="flu" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.7"/><path d="M12 7.300V3.500M12 20.500v-3.800M7.3 12H3.500M20.5 12h-3.800M8.7 8.700L6 6M18 18l-2.7-2.700M8.7 15.300L6 18M18 6l-2.7 2.7"/><path d="M10.7 11h.01M13.5 13h.01"/></svg><span>Flu</span></button>
-      <button class="restroom" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3.500c2.7 3.1 4.7 5.6 4.7 8.300a4.7 4.7 0 0 1-9.4 0c0-2.7 2-5.2 4.7-8.300z"/><path d="M18.5 10v10M15.7 17.300l2.8 2.9 2.8-2.9"/></svg><span>Toilet</span></button>
+      <button class="restroom"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3.500c2.7 3.1 4.7 5.6 4.7 8.300a4.7 4.7 0 0 1-9.4 0c0-2.7 2-5.2 4.7-8.300z"/><path d="M18.5 10v10M15.7 17.300l2.8 2.9 2.8-2.9"/></svg><span>Toilet</span></button>
     </nav>
     <script type="module" src="/src/app.ts"></script>
   </body>

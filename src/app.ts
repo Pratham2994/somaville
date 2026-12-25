@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { SOURCES } from './data/sources.ts';
 import { loadFigure, type Opening, type Part } from './figure/figure.ts';
 import { chance, createSwarm, GULLET, LIPS, LIVER, ride, road, soak, spot, within } from './figure/grains.ts';
-import { createPool, createSpill, createStream, createSweat } from './figure/liquid.ts';
+import { createCupful, createPool, createSpill, createStream, createSweat } from './figure/liquid.ts';
 import { onlyInside } from './figure/shaders.ts';
 import { createStudio } from './figure/studio.ts';
 import { createLife, DRINKS, type Drink, type News } from './play/life.ts';
@@ -75,9 +75,16 @@ const stomach = createPool(figure.parts.stomach.geometry, 0.035);
 const bladder = createPool(figure.parts.bladder.geometry, 0.03);
 bladder.color.set(0xe3b53a);
 // The drink stops at the water line in the stomach, not under it.
-const sip = createStream(GULLET, 0.07, SWALLOW, () => (stomach.mesh.visible ? stomach.level() : -1e3));
+const sip = createStream(GULLET, 0.095, SWALLOW, () => (stomach.mesh.visible ? stomach.level() : -1e3));
 // Between the lips and the open chest it runs behind closed skin, where nothing may show.
 onlyInside(sip.mesh.material);
+// Where the drink leaves the glass: in front of his mouth and a little above it.
+const LIP: [number, number, number] = [0.22, 14.72, 1.98];
+// The one stretch of the pour that hangs in the room. Without it the glass stands at his face and
+// nothing is seen to leave it. It starts a little inside the glass and ends inside his mouth, so
+// it is seen to come out of the one and go into the other.
+const pour = createStream(road([0.25, 14.77, 2.03], [0.16, 14.66, 1.86], [0.06, 14.57, 1.68]), 0.055, 0.22, undefined, true);
+const sips = [pour, sip];
 const drips = [
   createStream(road([0.5, 10.25, 1.15], [0.36, 9.6, 1.1], [0.42, 8.8, 1.0], [0.16, 8.2, 0.95]), 0.035, 1),
   createStream(road([-0.5, 10.25, 1.15], [-0.36, 9.6, 1.1], [-0.42, 8.8, 1.0], [-0.16, 8.2, 0.95]), 0.035, 1),
@@ -86,21 +93,44 @@ for (const d of drips) {
   d.color.set(0xe3b53a);
   d.drip();
 }
-figure.group.add(stomach.mesh, bladder.mesh, sip.mesh, ...drips.map((d) => d.mesh));
+figure.group.add(stomach.mesh, bladder.mesh, sip.mesh, pour.mesh, ...drips.map((d) => d.mesh));
 const sweat = createSweat(figure);
 const spill = createSpill(figure);
 
+// He drinks from a glass, so the drink itself is what the player sees, whichever one they picked.
+// The glass is lifted and tipped to his mouth, which is what reads as a man taking a drink.
+const CUP_H = 0.56;
+const CUP_R = 0.24;
 const cup = new THREE.Group();
+const cupful = createCupful(CUP_R * 0.7, CUP_H - 0.08);
+const UP = new THREE.Vector3(0, 1, 0);
+// Along the glass, from base to rim. Tipped it points down and in at his mouth; at rest it
+// stands almost straight, held low and further out.
+const TIPPED = new THREE.Vector3(-0.66, 0.76, -0.13).normalize();
+const RESTING = new THREE.Vector3(-0.24, 0.95, -0.14).normalize();
+// The pour leaves the low side of the rim, so the base stands a glass back along it and a radius
+// up the other way. Placing the glass by that point keeps the pour where the drink really leaves it.
+const AT_LIPS = new THREE.Vector3()
+  .copy(UP)
+  .addScaledVector(TIPPED, -UP.dot(TIPPED))
+  .normalize()
+  .multiplyScalar(CUP_R)
+  .add(spot(...LIP))
+  .addScaledVector(TIPPED, -CUP_H);
+const HELD_LOW = AT_LIPS.clone().add(new THREE.Vector3(0.14, -0.46, 0.14));
+const tip = { on: new THREE.Quaternion().setFromUnitVectors(UP, TIPPED), off: new THREE.Quaternion().setFromUnitVectors(UP, RESTING) };
+const glass = new THREE.MeshStandardMaterial({ color: 0xeef2f1, roughness: 0.1, side: THREE.DoubleSide, transparent: true, depthWrite: false });
 {
-  const wall = [[0, 0], [0.2, 0], [0.245, 0.03], [0.3, 0.52], [0.275, 0.52], [0.22, 0.06], [0, 0.04]].map(([x, y]) => new THREE.Vector2(x, y));
-  const glaze = new THREE.MeshStandardMaterial({ color: 0xfaf7f2, roughness: 0.3, side: THREE.DoubleSide });
-  const body = new THREE.Mesh(new THREE.LatheGeometry(wall, 40), glaze);
-  body.castShadow = true;
-  cup.add(body);
-  // Tipped at his lips: the rim sits where the gullet path starts, so the drink leaves the cup and goes straight in.
-  cup.position.set(0.46, 14.44, 2.12);
-  cup.rotation.set(0, -0.9, 1.18);
-  cup.scale.setScalar(0);
+  const wall = [[0, 0], [0.19, 0], [0.203, 0.03], [0.216, 0.3], [CUP_R, CUP_H], [0.202, CUP_H], [0.192, 0.3], [0.172, 0.07], [0, 0.055]].map(([x, y]) => new THREE.Vector2(x, y));
+  const shell = new THREE.Mesh(new THREE.LatheGeometry(wall, 40), glass);
+  // Two walls of glass over a drink would wash it out, so the drink is laid over the near wall.
+  // At this size the tint a real glass puts on what stands behind it is not worth the cost.
+  shell.renderOrder = 11;
+  cupful.mesh.renderOrder = 12;
+  // It stands on the floor of the glass, which is thicker than the wall.
+  cupful.mesh.position.y = 0.07;
+  cup.add(shell, cupful.mesh);
+  cup.visible = false;
   figure.group.add(cup);
 }
 
@@ -322,6 +352,12 @@ function queue(news: News) {
   } else tell(news.text, undefined, news.id);
 }
 
+// Pressing anything is an answer to whatever the screen is saying, so the line steps aside
+// and what the press itself causes is told instead of waiting its turn.
+function acted() {
+  quiet = Math.min(quiet, performance.now() + 600);
+}
+
 function hush() {
   waiting.length = 0;
   said = null;
@@ -346,6 +382,18 @@ function keepUp() {
 // A screen reader click, which has no pointer and no key behind it, counts as one tap.
 function hold(button: HTMLElement, start: () => void, stop: () => void) {
   let byKey = false;
+  // Every button drives the same few globals, so a button that is not holding must never stop
+  // anything. Pressing one button blurs the last one, and that blur would undo the new press.
+  let holding = false;
+  const begin = () => {
+    holding = true;
+    start();
+  };
+  const end = () => {
+    if (!holding) return;
+    holding = false;
+    stop();
+  };
   button.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
     // Capture keeps the hold alive when the finger slides off the button. Some browsers
@@ -355,12 +403,12 @@ function hold(button: HTMLElement, start: () => void, stop: () => void) {
     } catch {
       // Nothing to do: the hold works without it.
     }
-    start();
+    begin();
   });
   button.addEventListener('keydown', (e) => {
     if (e.key !== ' ' && e.key !== 'Enter') return;
     e.preventDefault();
-    if (!e.repeat) start();
+    if (!e.repeat) begin();
     byKey = true;
   });
   button.addEventListener('click', (e) => {
@@ -369,10 +417,10 @@ function hold(button: HTMLElement, start: () => void, stop: () => void) {
       byKey = false;
       return;
     }
-    start();
-    stop();
+    begin();
+    end();
   });
-  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture', 'keyup', 'blur']) button.addEventListener(type, stop);
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture', 'keyup', 'blur']) button.addEventListener(type, end);
   button.addEventListener('contextmenu', (e) => e.preventDefault());
 }
 
@@ -386,19 +434,22 @@ function stopPour() {
   pouring = null;
   held = false;
   onTheWay.length = 0;
-  sip.set(false);
+  for (const s of sips) s.set(false);
 }
 function startPour(drink: Drink) {
   // Taps of the same drink add up instead of starting the cup again.
   const again = pouring === drink;
   pouring = drink;
   held = true;
-  quiet = Math.min(quiet, performance.now() + 600);
+  acted();
   until = (again ? Math.max(until, time) : time) + CUP_SECONDS;
   if (again) return;
-  sip.color.set(DRINKS[drink].look);
-  sip.set(false);
-  sip.set(true);
+  cupful.color.set(DRINKS[drink].look);
+  for (const s of sips) {
+    s.color.set(DRINKS[drink].look);
+    s.set(false);
+    s.set(true);
+  }
 }
 for (const button of document.querySelectorAll<HTMLButtonElement>('[data-drink]')) {
   const drink = button.dataset.drink as Drink;
@@ -426,19 +477,24 @@ function refuse() {
 }
 
 $('.meal').onclick = () => {
+  acted();
   if (life.meal()) tell('A plate of rice, chicken and vegetables. This takes hours, not minutes.');
   else refuse();
 };
-$('.run').onclick = () => life.run();
-$('.sleep').onclick = () => life.sleep();
+$('.run').onclick = () => (acted(), life.run());
+$('.sleep').onclick = () => (acted(), life.sleep());
 $('.sound').onclick = (e) => (e.currentTarget as HTMLElement).setAttribute('aria-pressed', String(sound.toggle()));
-$('.flu').onclick = () => life.flu();
-$('.restroom').onclick = () => life.restroom();
+$('.flu').onclick = () => (acted(), life.flu());
+// A near empty bladder says so. A button that goes dim with no reason only looks broken.
+$('.restroom').onclick = () => {
+  acted();
+  if (life.restroom() < 60) tell('Almost nothing to pass. His kidneys are still filling the bladder.');
+};
 
 function pourOn(dt: number) {
   if (pouring && !held && time >= until) {
     pouring = null;
-    sip.set(false);
+    for (const s of sips) s.set(false);
   }
   // The drink is on its way down the gullet, so a swallow lands a moment after the cup tips.
   if (pouring) onTheWay.push({ drink: pouring, at: time + SWALLOW, seconds: dt });
@@ -460,6 +516,10 @@ const paper = DAY.clone();
 const sky = new THREE.Color();
 let beat = 0;
 let breath = 0;
+// How far the glass has come up to his mouth, 0 to 1.
+let raised = 0;
+const cupUp = new THREE.Vector3();
+const turned = new THREE.Quaternion();
 
 const { clamp, smoothstep } = THREE.MathUtils;
 
@@ -515,7 +575,7 @@ function draw(dt: number) {
   }
   bladder.update(0.8, time, dt);
   figure.wet(stomach.color, life.outflow(), time);
-  sip.update(time, dt);
+  for (const s of sips) s.update(time, dt);
   // Urine comes in drops, quicker when the kidneys have more to do.
   // The gut lies in front of the kidneys and the pancreas, so it moves aside to show them.
   const aside = picked === 'kidneys' || picked === 'bladder' || picked === 'pancreas';
@@ -530,7 +590,14 @@ function draw(dt: number) {
   if (!taken && !picked && intro <= 0) Object.assign(goal, { y: shot.y, far: shot.far });
 
   const ease = 1 - Math.exp(-dt * 3);
-  cup.scale.setScalar(cup.scale.x + ((pouring ? 1 : 0) - cup.scale.x) * (1 - Math.exp(-dt * 9)));
+  raised += ((pouring ? 1 : 0) - raised) * (1 - Math.exp(-dt * 7));
+  cup.visible = raised > 0.015;
+  if (cup.visible) {
+    cup.position.lerpVectors(HELD_LOW, AT_LIPS, raised);
+    cup.quaternion.slerpQuaternions(tip.off, tip.on, raised);
+    glass.opacity = 0.5 * raised;
+    cupful.update(cupUp.set(0, 1, 0).applyQuaternion(turned.copy(cup.quaternion).invert()), raised);
+  }
   const open: Record<string, boolean> = {
     throat: true,
     body: true,
@@ -571,7 +638,6 @@ const runButton = $('.run');
 const sleepButton = $('.sleep');
 const sleepLabel = $('.sleep span');
 const fluButton = $('.flu');
-const toilet = $<HTMLButtonElement>('.restroom');
 const organNow = $('.organ .now');
 
 function hud(body: Body, v: Vitals, running: boolean) {
@@ -581,8 +647,6 @@ function hud(body: Body, v: Vitals, running: boolean) {
   sleepButton.setAttribute('aria-pressed', String(body.asleep));
   sleepLabel.textContent = body.asleep ? 'Wake' : 'Sleep';
   fluButton.setAttribute('aria-pressed', String(body.flu !== null));
-  // The toilet keeps its place in the bar and goes dim, so the row never has a hole in it.
-  toilet.disabled = body.bladder < 200;
   if (picked) organNow.textContent = ORGANS[picked]!.now(body, v);
 }
 

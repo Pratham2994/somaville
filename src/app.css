@@ -222,6 +222,15 @@ nav button:active {
   padding: 0 0 0 18px;
 }
 
+.guide .how {
+  margin: 10px 0 0;
+}
+
+.guide .how li {
+  font-size: 16px;
+  line-height: 1.4;
+}
+
 .guide li {
   margin: 5px 0;
 }
@@ -278,6 +287,11 @@ nav button:active {
   translate: -50% 0;
 }
 
+/* Two blocks of text must never fight. The panel the player opened wins, and the line waits. */
+body:has(.guide:not([hidden])) .say {
+  opacity: 0;
+}
+
 /* In the wide shot he stands on the floor at the bottom of the frame. The line steps up off his feet. */
 @media (min-width: 761px) {
   .wide .say {
@@ -329,7 +343,7 @@ nav button:active {
     max-width: 78px;
     height: 64px;
     /* Nine buttons share the width, so the label has to shrink with it or it runs over its neighbour. */
-    font-size: clamp(10px, 2.9vw, 13px);
+    font-size: clamp(11px, 2.9vw, 13px);
   }
 
   nav svg {
@@ -368,9 +382,42 @@ nav button:active {
     margin: 0;
   }
 
+  /* There is no room above the card but his face, so the line waits instead of sitting on it. */
   .organ:not([hidden]) ~ .say {
-    bottom: auto;
-    top: 76px;
+    opacity: 0;
+  }
+}
+
+/* Nine buttons cannot each be 44px wide on a phone of 390px, so below this they take two rows:
+   the five things to give him, then the four things he does. */
+@media (max-width: 480px) {
+  nav {
+    gap: 4px;
+    padding: 4px;
+    flex-wrap: wrap;
+  }
+
+  nav button {
+    flex: 0 0 calc(20% - 4px);
+    max-width: none;
+    height: 54px;
+    gap: 3px;
+    font-size: 13px;
+  }
+
+  nav svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  /* The second row of buttons takes another 54px of the bottom. */
+  .guide {
+    max-height: calc(100dvh - 212px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  }
+
+  .say,
+  .organ {
+    bottom: calc(136px + env(safe-area-inset-bottom));
   }
 }
 

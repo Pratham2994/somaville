@@ -5,7 +5,7 @@ import { vitals, type Vitals } from '../sim/vitals.ts';
 // look is the colour of the stream from the cup. dye and strength are how the liquid takes light away:
 // a dark, strong drink still colours a stomach full of water, and water hardly colours anything.
 export const DRINKS = {
-  water: { look: 0xbfe3f2, dye: 0xeaf6fb, strength: 0.07, caffeine: 0, sugar: 0, alcohol: 0 },
+  water: { look: 0xbfe3f2, dye: 0xf2fafd, strength: 0.05, caffeine: 0, sugar: 0, alcohol: 0 },
   coffee: { look: 0x3a2014, dye: 0x241208, strength: 2.6, caffeine: 95, sugar: 0, alcohol: 0 },
   juice: { look: 0xf0a02c, dye: 0xf0860c, strength: 1.5, caffeine: 0, sugar: 26, alcohol: 0 },
   // 240 mL of 5% beer carries 9.5 g of alcohol. Beer is clearer than juice, so it dyes less.
@@ -51,15 +51,17 @@ export interface News {
 
 interface Event {
   id: string;
-  when(b: Body, v: Vitals): boolean;
+  when(b: Body, v: Vitals, m: Mix): boolean;
   // It can be told again once this is true.
-  again(b: Body, v: Vitals): boolean;
+  again(b: Body, v: Vitals, m: Mix): boolean;
   text: string;
   // Worth telling even while days fly by.
   slow?: boolean;
 }
 
 const EVENTS: Event[] = [
+  // The first glass of water. It is the leftmost button, so it is the first thing most players press.
+  { id: 'water', when: (_, __, m) => m.water > 60, again: (_, __, m) => m.water < 5, text: 'Water needs no digesting. It passes into his blood in the small intestine.' },
   { id: 'caffeine', when: (b) => b.caffBlood > 6, again: (b) => b.caffBlood < 2, text: 'The caffeine passes into his blood. His heart sends it everywhere.' },
   { id: 'awake', when: (b) => b.caffBlood > 60, again: (b) => b.caffBlood < 30, text: 'In the brain, caffeine blocks the tiredness signal. He feels awake, but the tiredness is still there.' },
   { id: 'jitter', when: (b) => b.caffBlood > 280, again: (b) => b.caffBlood < 200, text: 'That is more than three cups at once. It will keep his tiredness hidden into the evening.' },
@@ -73,9 +75,12 @@ const EVENTS: Event[] = [
     slow: true,
   },
   { id: 'sugar', when: (_, v) => v.glucose > 112, again: (_, v) => v.glucose < 95, text: 'Sugar rushes into his blood. The pancreas answers with insulin, so muscle and fat take it in.' },
-  { id: 'water', when: (b) => b.waterExcess > 550, again: (b) => b.waterExcess < 100, text: 'More water than he needs. The kidneys send it straight on to the bladder.' },
+  // One cup of anything peaks near 160 mL spare. The old 550 was several stomachs away, so it never came.
+  { id: 'kidneys', when: (b) => b.waterExcess > 120, again: (b) => b.waterExcess < 40, text: 'More water than he needs. The kidneys send it straight on to the bladder.' },
   { id: 'urge', when: (b) => b.bladder > 300, again: (b) => b.bladder < 100, text: 'His bladder is past 300 mL. He really has to go.' },
-  { id: 'run', when: (b) => b.hr > 140, again: (b) => b.hr < 95, text: 'His heart now pumps three to four times as much. Most of the extra blood goes to the muscles.' },
+  // His heart rate lags a minute behind him. Without the sleep test this line could still arrive
+  // after the player had put him to bed.
+  { id: 'run', when: (b) => !b.asleep && b.hr > 140, again: (b) => b.hr < 95, text: 'His heart now pumps three to four times as much. Most of the extra blood goes to the muscles.' },
   { id: 'tired', when: (b) => !b.asleep && b.sleepPressure > 0.62, again: (b) => b.sleepPressure < 0.4, text: 'He has been awake for a long time. Only sleep clears this.' },
   { id: 'land', when: (b) => b.flu !== null, again: (b) => b.flu === null, text: 'A few viruses land in his airways. He feels nothing yet. Let some days pass.', slow: true },
   { id: 'many', when: (_, v) => v.virusLog > 3.6 && v.cytokine < 0.1, again: (b) => b.flu === null, text: 'The viruses multiply in his cells. He can already pass them on, and he does not know it.', slow: true },
@@ -87,6 +92,9 @@ const EVENTS: Event[] = [
 ];
 
 const WET: News = { id: 'wet', text: 'He could not hold it any longer. His bladder is empty now.' };
+// Tapping an organ is the best thing in the game, and nothing points to it, above all on a phone,
+// where no cursor can change shape. One line, once a session, after his first drink reaches him.
+const TAP: News = { id: 'tap', text: 'Tap an organ to see what it is doing.' };
 
 const solids = ({ stomach: s }: Body) => s.carb + s.fat + s.prot;
 
@@ -96,7 +104,23 @@ export function createLife() {
   const told = new Set<string>();
   const shade = new Color();
   let outflow = 0;
+  // How deeply the mixture colours, 0 for water and 1 for any real drink.
+  let deep = 0;
   let spilled = false;
+  // Said once, and going back in time does not bring it back.
+  let pointed = false;
+  const soak = [0, 0, 0];
+
+  // How much light the mixture takes out of each colour. Every thing in it adds its own share,
+  // so one coffee still darkens a stomach of water. False when there is nothing left to colour.
+  function absorb(out: number[]): boolean {
+    let total = 0;
+    for (const k of STUFF) total += now.mix[k];
+    if (total < 1) return false;
+    out[0] = out[1] = out[2] = 0;
+    for (const k of STUFF) for (let c = 0; c < 3; c++) out[c] += (DENSITY[k][c] * now.mix[k]) / total;
+    return true;
+  }
 
   const volume = () => now.body.stomach.water + solids(now.body) * 1.5;
   const rouse = () => now.body.asleep && wake(now.body);
@@ -132,12 +156,17 @@ export function createLife() {
     const v = vitals(now.body);
     for (const e of EVENTS) {
       if (told.has(e.id)) {
-        if (e.again(now.body, v)) told.delete(e.id);
+        if (e.again(now.body, v, now.mix)) told.delete(e.id);
         continue;
       }
-      if (!e.when(now.body, v)) continue;
+      if (!e.when(now.body, v, now.mix)) continue;
       told.add(e.id);
       if (e.slow || !alone) return { id: e.id, text: e.text };
+    }
+    // After every line about his body, so it never pushes one of them back.
+    if (!alone && !pointed && now.body.waterExcess > 90) {
+      pointed = true;
+      return TAP;
     }
     return null;
   }
@@ -150,17 +179,15 @@ export function createLife() {
     fill: () => Math.min(1, volume() / FULL_ML),
     // What is in the stomach, in mL of each thing.
     mix: () => now.mix as Readonly<Mix>,
-    // The colour of the liquid in him. Each thing takes light away, so one coffee still darkens a stomach of water.
+    // The colour of the liquid in him. An empty stomach keeps the last colour, so the gut does
+    // not flash white the moment the last of a dark drink leaves.
     tint(): Color {
-      let total = 0;
-      for (const k of STUFF) total += now.mix[k];
-      if (total < 1) return shade.setRGB(1, 1, 1);
-      const d = [0, 0, 0];
-      for (const k of STUFF) for (let c = 0; c < 3; c++) d[c] += (DENSITY[k][c] * now.mix[k]) / total;
-      return shade.setRGB(Math.exp(-d[0]), Math.exp(-d[1]), Math.exp(-d[2]));
+      if (absorb(soak)) shade.setRGB(Math.exp(-soak[0]), Math.exp(-soak[1]), Math.exp(-soak[2]));
+      return shade;
     },
-    // 0 to 1: how much liquid the stomach has just passed on to the gut.
-    outflow: () => outflow,
+    // 0 to 1: how much colour the stomach has just passed on to the gut. Water runs through
+    // without staining, so this follows how much the mixture dyes and not how much of it flows.
+    outflow: () => outflow * deep,
     // 0 to 1: how wet the front of his shorts is.
     stain: () => now.stain,
     // Returns false when no more goes in.
@@ -189,13 +216,20 @@ export function createLife() {
       if (now.body.asleep) wake(now.body);
       else goToSleep(now.body);
     },
-    restroom: () => useRestroom(now.body),
+    // Returns the mL he passed, so an empty bladder can say so instead of a dead button.
+    restroom(): number {
+      const held = now.body.bladder;
+      useRestroom(now.body);
+      return held;
+    },
     flu: () => catchFlu(now.body),
     // True while what caused this line is still the case, so a stale line can go.
     holds(id: string): boolean {
       if (id === WET.id) return now.stain > 0.4;
+      // A hint has no cause in his body, so it is never stale.
+      if (id === TAP.id) return true;
       const e = EVENTS.find((x) => x.id === id);
-      return !e || e.when(now.body, vitals(now.body));
+      return !e || e.when(now.body, vitals(now.body), now.mix);
     },
     live(minutes: number, alone = false): News | null {
       let left = minutes;
@@ -211,6 +245,8 @@ export function createLife() {
         const share = before > 0.5 ? volume() / before : 0;
         for (const k of STUFF) now.mix[k] *= share;
         outflow += (Math.min(1, (before - volume()) / chunk / 14) - outflow) * Math.min(1, chunk * 0.6);
+        // The channel the mixture takes the most light out of says how strongly it stains.
+        if (absorb(soak)) deep = Math.min(1, 2.5 * (1 - Math.min(Math.exp(-soak[0]), Math.exp(-soak[1]), Math.exp(-soak[2]))));
         now.stain = Math.max(0, now.stain - chunk / DRY_MIN);
         if (alone) manage(from);
         if (now.body.bladder >= WET_ML) {
@@ -229,7 +265,7 @@ export function createLife() {
       told.clear();
       spilled = false;
       const v = vitals(now.body);
-      for (const e of EVENTS) if (e.when(now.body, v)) told.add(e.id);
+      for (const e of EVENTS) if (e.when(now.body, v, now.mix)) told.add(e.id);
       return past.length > 0;
     },
     clock() {

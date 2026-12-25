@@ -161,3 +161,49 @@ test('a second flu is milder, because his defence remembers it', () => {
   const second = worst();
   assert.ok(second < first * 0.8, `first ${first.toFixed(2)}, second ${second.toFixed(2)}`);
 });
+
+test('the first glass of water says where the water goes, and the kidneys follow', () => {
+  const life = createLife();
+  cup(life, 'water');
+  const told: string[] = [];
+  for (let m = 0; m < 60; m++) {
+    const news = life.live(1);
+    if (news) told.push(news.id);
+  }
+  assert.ok(told.includes('water'), 'the first glass of water said nothing');
+  assert.ok(told.includes('kidneys'), `the kidneys never spoke: ${life.body.waterExcess} mL spare`);
+});
+
+test('water leaves the gut its own colour, and coffee stains it', () => {
+  const life = createLife();
+  cup(life, 'water');
+  for (let m = 0; m < 20; m++) life.live(1);
+  const clear = life.outflow();
+  const after = createLife();
+  cup(after, 'coffee');
+  for (let m = 0; m < 20; m++) after.live(1);
+  assert.ok(clear < 0.02, `water stained the gut: ${clear}`);
+  assert.ok(after.outflow() > 0.2, `coffee did not stain the gut: ${after.outflow()}`);
+});
+
+test('the line about his heart goes when the player puts him to sleep', () => {
+  const life = createLife();
+  life.run();
+  for (let m = 0; m < 3; m++) life.live(1);
+  assert.ok(life.holds('run'), 'the heart line never became true');
+  life.sleep();
+  assert.ok(!life.holds('run'), 'the heart line still held while he slept');
+});
+
+test('the organ hint comes once, after his first drink reaches him', () => {
+  const life = createLife();
+  cup(life, 'water');
+  const told: string[] = [];
+  for (let m = 0; m < 400; m++) {
+    const news = life.live(1);
+    if (news) told.push(news.id);
+  }
+  assert.equal(told.filter((id) => id === 'tap').length, 1, `the hint came ${told.filter((id) => id === 'tap').length} times`);
+  assert.ok(told.indexOf('tap') > told.indexOf('water'), 'the hint pushed the line about his body back');
+  assert.ok(life.holds('tap'), 'the hint can go stale while it waits');
+});
