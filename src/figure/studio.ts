@@ -97,9 +97,10 @@ export function createStudio(canvas: HTMLCanvasElement): Studio {
   bounce.position.set(6, 1, 14);
   bounce.target.position.set(0, 10, 0);
   const sky = new THREE.HemisphereLight(0xe6eef5, 0xffffff, 0.22);
-  // Inside the cut, at the lip. Its falloff is what makes the organs look deep and wet.
-  const inside = new THREE.PointLight(0xffe0c8, 4, 5.5, 2);
-  inside.position.set(-0.9, 12.1, 2.2);
+  // In front of the open chest, clear of the body. Stood inside the cut it touched the liver and
+  // burned it white; from out here the same falloff crosses the whole cavity instead of one organ.
+  const inside = new THREE.PointLight(0xffe0c8, 7, 16, 2);
+  inside.position.set(-0.5, 12.9, 4.6);
   scene.add(key, key.target, rim, rim.target, bounce, bounce.target, sky, inside);
 
   // Only the far side of the cove is drawn, so the near side never comes between him and the camera.
@@ -142,7 +143,7 @@ export function createStudio(canvas: HTMLCanvasElement): Studio {
       key.color.copy(hue).lerp(WARM, 0.4 + 0.4 * noon);
       rim.intensity = 1.0 + 0.9 * noon;
       bounce.intensity = 0.3 + 0.25 * noon;
-      inside.intensity = 1.9 + 2.3 * noon;
+      inside.intensity = 3.0 + 4.5 * noon;
     },
     render: () => renderer.render(scene, camera),
     resize() {

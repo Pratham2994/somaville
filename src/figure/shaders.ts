@@ -51,17 +51,18 @@ vec3 pose(vec3 p) {
   return p;
 }`;
 
-const cutting = /* glsl */ `
+// Everything that is seen through a cut needs this, the figure's own parts and the drink alike,
+// so it stands on its own: the openings, and the light that reaches a point behind them.
+export const INSIDE_LIGHT = /* glsl */ `
 uniform vec3 uFrom[${MAX_OPENINGS}];
 uniform vec3 uTo[${MAX_OPENINGS}];
 uniform float uRadius[${MAX_OPENINGS}];
-uniform float uBack;
-uniform vec3 uLip;
 // dir points out of the nearest opening, across the body. The lip needs it to know
 // which way its wall turns, and so which side of the cut the lamp can reach.
-float toOpening(vec3 p, out vec2 dir) {
+float toOpening(vec3 p, out vec2 dir, out float wide) {
   float best = 1e3;
   dir = vec2(0.0, 1.0);
+  wide = 1.0;
   for (int i = 0; i < ${MAX_OPENINGS}; i++) {
     if (uRadius[i] <= 0.0) continue;
     vec3 pa = p - uFrom[i];
@@ -73,6 +74,7 @@ float toOpening(vec3 p, out vec2 dir) {
     if (far < best) {
       best = far;
       dir = d / max(length(d), 1e-4);
+      wide = uRadius[i];
     }
   }
   // No knife cuts a true oval. Without this the opening reads as a shape laid over him.
@@ -80,22 +82,8 @@ float toOpening(vec3 p, out vec2 dir) {
 }
 float toOpening(vec3 p) {
   vec2 dir;
-  return toOpening(p, dir);
-}
-// The arms hang further back than the chest.
-float skinCut(vec3 p, out vec2 dir) {
-  dir = vec2(0.0, 1.0);
-  return p.z > (abs(p.x) > 1.5 ? uBack - 0.5 : uBack) ? toOpening(p, dir) : 1e3;
-}
-float skinCut(vec3 p) {
-  vec2 dir;
-  return skinCut(p, dir);
-}
-// How fast the cut distance changes as you walk along the skin. Where the skin slopes away,
-// at the shoulder, the same band of body covers much more of it, and the edge of the cut
-// would read as a line painted on instead of an edge with a thickness.
-float lipSlope(vec2 edge, vec3 n) {
-  return sqrt(max(1.0 - pow(dot(vec3(edge, 0.0), normalize(n)), 2.0), 0.05));
+  float wide;
+  return toOpening(p, dir, wide);
 }
 // Everything inside is lit through the cut and almost nothing else. A point deep in the body,
 // or one that lies near the rim, sees less of the room through the opening, so it takes less
@@ -107,10 +95,36 @@ float roomLight(vec3 p) {
   // limb does not read as deep as one in the belly.
   float front = 1.9 - 0.16 * p.x * p.x - 0.8 * smoothstep(8.5, 7.0, p.y);
   float deep = clamp((front - p.z) / 1.7, 0.0, 1.0);
-  // How far inside the opening it lies, across the body. The deeper it is, the further in
-  // it has to be before the rim stops shading it.
-  float open = smoothstep(0.0, 0.25 + 1.5 * deep, -toOpening(p));
+  // How far inside the opening it lies, across the body, measured against the opening's own
+  // width: the deeper it is, the further in it has to be before the rim stops shading it.
+  // A small hole, like the one in his skull, lets in less than the belly but over a shorter
+  // run, so against a fixed run its whole floor stayed in the rim's shade.
+  vec2 dir;
+  float wide;
+  float far = toOpening(p, dir, wide);
+  float open = smoothstep(0.0, wide * (0.25 + 1.0 * deep), -far);
   return (0.36 + 0.64 * open) * (1.0 - 0.62 * deep);
+}`;
+
+const cutting = /* glsl */ `
+${INSIDE_LIGHT}
+uniform float uBack;
+uniform vec3 uLip;
+// The arms hang further back than the chest.
+float skinCut(vec3 p, out vec2 dir) {
+  dir = vec2(0.0, 1.0);
+  float wide;
+  return p.z > (abs(p.x) > 1.5 ? uBack - 0.5 : uBack) ? toOpening(p, dir, wide) : 1e3;
+}
+float skinCut(vec3 p) {
+  vec2 dir;
+  return skinCut(p, dir);
+}
+// How fast the cut distance changes as you walk along the skin. Where the skin slopes away,
+// at the shoulder, the same band of body covers much more of it, and the edge of the cut
+// would read as a line painted on instead of an edge with a thickness.
+float lipSlope(vec2 edge, vec3 n) {
+  return sqrt(max(1.0 - pow(dot(vec3(edge, 0.0), normalize(n)), 2.0), 0.05));
 }`;
 
 const fragmentHead = /* glsl */ `
@@ -124,7 +138,12 @@ uniform float uTime;
 uniform float uWet;
 uniform vec3 uDye;
 uniform float uGone;
-${cutting}`;
+${cutting}
+// A shallow swell for the organs with a big smooth face. Three sines carry it: nothing here is
+// ever seen close enough to read as a pattern, and a noise texture would cost a fetch a pixel.
+vec3 ripple(vec3 p, float f) {
+  return vec3(sin(p.y * f + 1.7) * cos(p.z * f * 0.83), sin(p.z * f) * cos(p.x * f * 1.13), sin(p.x * f + 0.4) * cos(p.y * f * 0.91));
+}`;
 
 // Where the key lamp stands, flattened across the body. Only the sides of a cut that face
 // this way can catch it.
@@ -194,14 +213,28 @@ ${lip}`,
   // The left end of the liver lies over the stomach. It is cut off, like in a teaching model, so the liquid stays in sight.
   liver: /* glsl */ `
     if (vBody.x + 0.25 * (vBody.y - 11.0) - 0.02 > 0.0) discard;
-    if (!gl_FrontFacing) diffuseColor.rgb = vec3(0.36, 0.1, 0.075);`,
+    if (!gl_FrontFacing) diffuseColor.rgb = vec3(0.36, 0.1, 0.075);
+    // Blood lies unevenly under the capsule, so the face is never one flat red.
+    diffuseColor.rgb *= 0.90 + 0.16 * ripple(vBody, 6.0).y;`,
+  lungs: /* glsl */ `
+    float mottle = ripple(vBody, 19.0).x;
+    diffuseColor.rgb *= 0.93 + 0.12 * mottle;
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.44, 0.27, 0.3), 0.14 * smoothstep(-0.2, 0.9, mottle));`,
   plain: '',
 } as const;
+
+// Light sliding over an even curve is what makes an organ read as blown plastic. These two carry
+// the widest faces in the cut, so their light is broken before it is ever laid on.
+const BUMP: Partial<Record<keyof typeof CODE, string>> = {
+  liver: '0.17 * ripple(vBody, 6.0) + 0.075 * ripple(vBody, 21.0)',
+  lungs: '0.09 * ripple(vBody, 11.0) + 0.04 * ripple(vBody, 25.0)',
+};
 
 // Gives a standard material the shared pose, and its own colour rules.
 export function dress(mat: THREE.Material, code: keyof typeof CODE, still = false) {
   // three.js shares a program between materials whose patch has the same source text, and these all do.
   mat.customProgramCacheKey = () => code;
+  const outside = code === 'skin' || code === 'shorts';
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms, still && { uBlush: { value: 0 }, uFever: { value: 0 } });
     shader.vertexShader = shader.vertexShader
@@ -212,19 +245,27 @@ export function dress(mat: THREE.Material, code: keyof typeof CODE, still = fals
         ${code === 'skin' || code === 'cavity' ? `// The chest rises with the breath.
         transformed.z += 0.075 * uBreath * exp(-pow((position.y - 12.3) / 1.1, 2.0)) * smoothstep(1.9, 1.3, abs(position.x)) * step(0.9, position.z);` : ''}
         transformed = pose(transformed);`);
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', fragmentHead).replace('#include <color_fragment>', `#include <color_fragment>\n${CODE[code]}`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', fragmentHead)
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${CODE[code]}`);
+    if (BUMP[code]) {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n        normal = normalize(normal + (viewMatrix * vec4(${BUMP[code]}, 0.0)).xyz);`);
+    }
     // Inside the body the light that falls on a thing is cut down where the body hides it.
     // It goes on the lit colour, not on the paint, so a deep organ loses its shine with it.
-    if (code !== 'skin' && code !== 'shorts') {
-      shader.fragmentShader = shader.fragmentShader.replace('#include <aomap_fragment>', `float room = roomLight(vBody);
-        // Organs lie packed against each other. Where one turns away from you it is up against
-        // its neighbour, and that edge is the only thing that tells two of them apart.
-        room *= 1.0 - 0.5 * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 3.0);
+    // Skin and cloth that come through the cut and still lie across an opening can only be the
+    // far wall of the body, seen through the hole, so they take the same cut light. The front
+    // half is never one of those, and it covers most of the screen, so it never pays for the test.
+    // Organs lie packed against each other. Where one turns away from you it is up against
+    // its neighbour, and that edge is the only thing that tells two of them apart.
+    const room = outside
+      ? 'float room = vBody.z > uBack ? 1.0 : mix(1.0, roomLight(vBody), smoothstep(0.06, -0.06, toOpening(vBody)));'
+      : 'float room = roomLight(vBody) * (1.0 - 0.5 * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 3.0));';
+    shader.fragmentShader = shader.fragmentShader.replace('#include <aomap_fragment>', `${room}
         reflectedLight.directDiffuse *= room;
         reflectedLight.directSpecular *= room;
         reflectedLight.indirectDiffuse *= room;
         reflectedLight.indirectSpecular *= room;`);
-    }
   };
 }
 

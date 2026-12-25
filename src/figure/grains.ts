@@ -37,6 +37,38 @@ export function ride(goal: THREE.Vector3, i: number, now: number, loops = ALL, p
   goal.y += 0.22 * (chance(i, 11) - 0.5);
 }
 
+// The front face of the part of the liver that is not cut away.
+export const LIVER: At = [-0.62, 11.15, 1.5];
+
+// Boxes of body water, with the share of grains each one holds. Each box sits inside one of the
+// cuts, so a grain is not wasted behind skin, and the limb boxes only show while a leg or the arm is open.
+const WATER: { share: number; lo: At; hi: At }[] = [
+  { share: 0.64, lo: [-0.95, 9.3, 0.7], hi: [1.0, 12.5, 1.78] },
+  { share: 0.15, lo: [-0.4, 15.55, 0.75], hi: [0.4, 16.2, 1.5] },
+  { share: 0.08, lo: [-0.25, 12.7, 0.8], hi: [0.33, 13.6, 1.25] },
+  { share: 0.05, lo: [0.6, 5.05, 0.7], hi: [1.25, 6.0, 1.4] },
+  { share: 0.03, lo: [0.7, 2.2, 0.7], hi: [1.14, 3.1, 1.3] },
+  { share: 0.05, lo: [-2.3, 11.05, 0.7], hi: [-1.95, 11.85, 1.2] },
+];
+
+// Where grain i of a dissolved thing waits. It does not travel the way a grain in the blood does:
+// it is in all of his water at once, and only drifts.
+export function soak(goal: THREE.Vector3, i: number, now: number) {
+  let left = chance(i, 19);
+  let box = WATER[0];
+  for (const w of WATER) {
+    box = w;
+    if (left < w.share) break;
+    left -= w.share;
+  }
+  const { lo, hi } = box;
+  goal.set(
+    lo[0] + (hi[0] - lo[0]) * chance(i, 20) + 0.05 * Math.sin(now * 0.43 + i),
+    lo[1] + (hi[1] - lo[1]) * chance(i, 21),
+    lo[2] + (hi[2] - lo[2]) * chance(i, 22) + 0.05 * Math.cos(now * 0.37 + i * 1.7),
+  );
+}
+
 // A ball with knobs, the way a flu virus is usually drawn. It is one skin that grows outwards into twelve knobs,
 // never a heap of balls: grains carry no depth test, so faces that lie over each other would flatten the shape.
 function spikes(radius: number): THREE.BufferGeometry {
@@ -74,7 +106,7 @@ export function createSwarm(
   mesh.frustumCulled = false;
   figure.group.add(mesh);
 
-  const grains = Array.from({ length: look.count }, () => ({ at: spot(...LIPS), put: new THREE.Vector3(), size: 0 }));
+  const grains = Array.from({ length: look.count }, () => ({ at: spot(...LIPS), put: new THREE.Vector3(), size: 0, here: false }));
   const order = grains.map((_, i) => i);
   const deep = new Float32Array(look.count);
   const goal = new THREE.Vector3();
@@ -101,7 +133,10 @@ export function createSwarm(
       const follow = 1 - Math.exp(-dt * 5);
       grains.forEach((g, i) => {
         let size = place(i, goal);
-        if (size > 0 && g.size < 0.01 && look.enter) g.at.copy(look.enter);
+        // One jump to the way in, on the frame the grain arrives. It may not wait for its own
+        // size, because the mouth lies behind closed skin, where no grain is ever allowed to grow.
+        if (size > 0 && !g.here && look.enter) g.at.copy(look.enter);
+        g.here = size > 0;
         // A grain that waits still moves a little.
         goal.y += 0.03 * Math.sin(now * 1.7 + i);
         g.at.lerp(goal, follow);

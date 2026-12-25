@@ -19,7 +19,7 @@ const PAINT: Record<Part, number> = {
 // so none of them goes far below a half.
 const GLOSS: Record<Part, number> = {
   skin: 0.62, shorts: 0.95, brain: 0.54, esophagus: 0.55, stomach: 0.34, smallgut: 0.52, largegut: 0.54,
-  liver: 0.74, gallbladder: 0.52, pancreas: 0.66, kidneys: 0.6, bladder: 0.42, heart: 0.64, lungs: 0.78,
+  liver: 0.52, gallbladder: 0.52, pancreas: 0.66, kidneys: 0.6, bladder: 0.42, heart: 0.64, lungs: 0.62,
   airway: 0.56, arteries: 0.56, veins: 0.58, muscles: 0.62,
 };
 // You see through the walls of these, to the liquid in them.

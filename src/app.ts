@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { SOURCES } from './data/sources.ts';
 import { loadFigure, type Opening, type Part } from './figure/figure.ts';
-import { createSwarm, GULLET, LIPS, ride, road, spot, within } from './figure/grains.ts';
+import { chance, createSwarm, GULLET, LIPS, LIVER, ride, road, soak, spot, within } from './figure/grains.ts';
 import { createPool, createSpill, createStream, createSweat } from './figure/liquid.ts';
 import { onlyInside } from './figure/shaders.ts';
 import { createStudio } from './figure/studio.ts';
@@ -104,22 +104,43 @@ const cup = new THREE.Group();
   figure.group.add(cup);
 }
 
-// What the grains show, and one grain for each: 1.5 mg of caffeine, 1 g of sugar, 2 g of food.
+// What the grains show, and one grain for each: 1.5 mg of caffeine, 1 g of sugar, 2 g of food, 0.2 g of alcohol.
 let time = 0;
+const ETOH_G = 0.2;
+// How many grains of alcohol the liver has in its hands at any moment. It works at its own steady
+// pace, so this many are drawn in whether he has had one beer or five.
+const DRAIN = 10;
+const LIVER_AT = spot(...LIVER);
 const MOUTH = spot(...LIPS);
 const inStomach = (i: number) => within(i, 2, [0.15, 10.72, 1.5], [0.85, 11.15, 1.6]);
 const inGut = (i: number) => within(i, 5, [-0.65, 8.9, 1.75], [0.75, 10.3, 1.75]);
 const virusLog = () => (life.body.flu && life.body.flu.V > 1 ? Math.log10(life.body.flu.V) : -1);
+// Draws the last grains of a pile into the liver and lets them go out there. band is how many are
+// on their way in at once, which is the whole difference between the two drinks: it follows the
+// pile for caffeine, and it never changes for alcohol.
+function intoLiver(goal: THREE.Vector3, i: number, pile: number, band: number) {
+  const taken = Math.min(1, Math.max(0, (i - pile + band) / band));
+  if (taken === 0) return Math.min(1, pile - i);
+  // Quick in, then a long wait on the liver itself, so the knot of grains it is working on
+  // is the thing you see, and not the way they got there.
+  goal.lerp(LIVER_AT, taken ** 0.35);
+  goal.x += 0.1 * (chance(i, 30) - 0.5) * taken;
+  goal.y += 0.14 * (chance(i, 31) - 0.5) * taken;
+  goal.z += 0.1 * (chance(i, 32) - 0.5) * taken;
+  return Math.min(1, pile - i) * (1 - 0.7 * taken);
+}
 const swarms = [
   createSwarm(figure, { color: 0x3a1f12, count: 220, radius: 0.04 }, (i, goal) => {
     const blood = life.body.caffBlood / 1.5;
     const waiting = (life.body.caffGut / 1.5) * 0.5;
     // Caffeine that is still in the drink stays in the stomach, and moves on as the stomach empties.
     const held = waiting * Math.min(1, life.body.stomach.water / 120);
-    if (i < blood) ride(goal, i, time);
-    else if (i < blood + held) goal.copy(inStomach(i + 700));
-    else goal.copy(inGut(i));
-    return i < blood + waiting ? 1 : 0;
+    if (i >= blood) {
+      goal.copy(i < blood + held ? inStomach(i + 700) : inGut(i));
+      return i < blood + waiting ? 1 : 0;
+    }
+    ride(goal, i, time);
+    return intoLiver(goal, i, blood, blood * 0.09);
   }),
   createSwarm(figure, { color: 0xfffaf0, count: 120, radius: 0.04 }, (i, goal) => {
     const blood = Math.max(0, life.body.glucose - 90) * 1.1;
@@ -131,6 +152,23 @@ const swarms = [
     const s = life.body.stomach;
     goal.copy(inStomach(i + 400));
     return i < (s.fat + s.prot + s.carb) / 2 && life.mix().food > 4 ? 1 : 0;
+  }),
+  // Alcohol dissolves in water, so it does not ride the blood the way caffeine does: it sits in
+  // every part of him that holds water, and the only way out is through the liver.
+  createSwarm(figure, { color: 0x4fb2a4, count: 200, radius: 0.032, enter: MOUTH }, (i, goal) => {
+    const b = life.body;
+    const blood = b.etohBlood / ETOH_G;
+    const gut = blood + b.etohGut / ETOH_G;
+    const all = gut + b.etohStomach / ETOH_G;
+    if (i >= all) return 0;
+    // It leaves the stomach with the rest of the drink, is taken up in the gut, and then it is
+    // in all of him at once.
+    if (i >= blood) {
+      goal.copy(i >= gut ? inStomach(i + 900) : inGut(i + 900));
+      return 1;
+    }
+    soak(goal, i, time);
+    return intoLiver(goal, i, blood, DRAIN);
   }),
 ];
 

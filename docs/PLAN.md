@@ -52,7 +52,7 @@ One body minute passes each real second. Fast forward starts at 25 and doubles e
 | Figure | Cuts, breath, heartbeat, blinking, blush, fever, cut liver, glassy stomach | done |
 | Liquid | Pour from a cup, level with slosh, drops from kidney to bladder | done |
 | Sound | Heartbeat, breath and pouring, made in code, off until asked for | done, not judged by ear |
-| Alcohol | Beer: taken up, cleared by the liver at a steady rate, flush, heart, sleep and reactions | done, 9 tests |
+| Alcohol | Beer: taken up, cleared by the liver at a steady rate, flush, heart, sleep and reactions, and teal grains spread through all his water | done, 9 tests |
 | Reactions | Heavy eyes, nodding head, shiver, sweat, knees together, a wet stain | done |
 | About | The licence credit and every source, in one quiet panel | done |
 | Hosting | GitHub Pages or Cloudflare, needs the owner's yes | todo |
@@ -72,12 +72,15 @@ One body minute passes each real second. Fast forward starts at 25 and doubles e
 | 2026-12-25 | Alcohol is cleared at a steady rate, caffeine by halves | That is how the two really work, and the difference is visible in the liver card. |
 | 2026-12-25 | He wets himself at 640 mL instead of holding for ever | A limit with no consequence is not a limit. It is shown calmly, with no joke. |
 | 2026-12-25 | A second flu is milder, and the memory fades over months | The body really does remember. It also rewards playing on. |
+| 2026-12-25 | Alcohol spreads through all of him, caffeine rides the vessels, and both are drawn into the liver | One is cleared at a fixed pace and the other in proportion. Two swarms side by side are the only way to see that difference with no words. |
 | 2026-12-25 | The camera opens on the whole man, then comes in to the trunk by itself | The first picture is a whole person, not a diagram. The move teaches that the camera can move. It gives way to the player for good the moment they drag or zoom. |
 
 ## What is simplified (game choices)
 
 - Pouring runs at 85 mL a second and a cup is 240 mL with 95 mg of caffeine, or 26 g of sugar for juice. He stops at 1.5 litres.
 - One grain is 1.5 mg of caffeine, 1 g of sugar in the gut, or 2 g of food. The number of viruses follows the logarithm of the real load.
+- One grain of alcohol is 0.2 g. Alcohol grains sit in hand-drawn boxes of body water in the trunk, head, neck, legs and arm, not in the vessels, because alcohol goes wherever water goes.
+- Ten alcohol grains sit at the liver at any moment, whatever he has drunk, because the liver's pace does not change. The caffeine knot in the same place holds 9% of what is in his blood, because that clearing does follow the amount.
 - Grains and streams travel along hand-drawn ways near the real vessels, faster than in life. Heart and breath keep their real pace at any clock speed.
 - He can run on the spot for 12 minutes at one hard pace.
 - The lungs' outer surface is rebuilt around the real airways and vessels, because the anatomy set has none.
