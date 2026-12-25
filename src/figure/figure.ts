@@ -11,13 +11,23 @@ export type Part = (typeof PARTS)[number];
 
 // Muted, natural colours. Only the blood is strong, so the eye finds it.
 const PAINT: Record<Part, number> = {
-  skin: 0xdcae90, shorts: 0xe4e0d8, brain: 0xe3aeb0, esophagus: 0xc98a7c, stomach: 0xe8a596, smallgut: 0xe3a68f, largegut: 0xcf917c,
-  liver: 0x8e4034, gallbladder: 0x7f8f4a, pancreas: 0xe3c07c, kidneys: 0x9b4a44, bladder: 0xeec9a8, heart: 0xb93a34, lungs: 0xe6b3ad,
-  airway: 0xefe3d3, arteries: 0xc4362f, veins: 0x4a5f9c, muscles: 0xb4483d,
+  skin: 0xdcae90, shorts: 0xe4e0d8, brain: 0xd9b2ac, esophagus: 0xc08274, stomach: 0xe0a192, smallgut: 0xd79e8a, largegut: 0xc58a77,
+  liver: 0x77382b, gallbladder: 0x76854a, pancreas: 0xd9b776, kidneys: 0x8b3f37, bladder: 0xe6c3a4, heart: 0xad352f, lungs: 0xd6a49f,
+  airway: 0xe6dac9, arteries: 0xb8322c, veins: 0x44568f, muscles: 0xa54036,
+};
+// How wet each part looks. A real organ has a broad, soft sheen, never a mirror highlight,
+// so none of them goes far below a half.
+const GLOSS: Record<Part, number> = {
+  skin: 0.62, shorts: 0.95, brain: 0.54, esophagus: 0.55, stomach: 0.34, smallgut: 0.52, largegut: 0.54,
+  liver: 0.6, gallbladder: 0.5, pancreas: 0.66, kidneys: 0.58, bladder: 0.42, heart: 0.5, lungs: 0.74,
+  airway: 0.56, arteries: 0.46, veins: 0.48, muscles: 0.62,
 };
 // You see through the walls of these, to the liquid in them.
 const GLASS: Part[] = ['stomach', 'bladder'];
 const OUTSIDE: Part[] = ['skin', 'shorts'];
+// Big enough that their shadow tells you what lies in front of what. The rest would only
+// cost a draw in the shadow pass and show nothing.
+const CASTS: Part[] = ['skin', 'shorts', 'liver', 'smallgut', 'largegut', 'lungs', 'heart', 'brain', 'kidneys', 'muscles'];
 
 // A pill-shaped cut through the skin, in body units.
 export interface Opening {
@@ -117,26 +127,30 @@ export async function loadFigure(url: string): Promise<Figure> {
     const geo = part === 'bladder' ? ball() : unpack(gltf.scene.getObjectByName(part) as THREE.Mesh);
     geo.computeVertexNormals();
     if (part === 'shorts') smoothCloth(geo);
-    if (part !== 'bladder') warmShade(geo, outside ? 0.5 : 0.62);
+    if (part !== 'bladder') warmShade(geo, outside ? 0.5 : 0.72);
     const mat = new THREE.MeshStandardMaterial({
       color: PAINT[part],
       vertexColors: true,
-      roughness: part === 'skin' ? 0.62 : outside ? 0.95 : 0.36,
-      envMapIntensity: outside ? 0.35 : 0.75,
+      roughness: GLOSS[part],
+      // The studio has a bright room for an environment. Inside a body almost none of it
+      // arrives, and at 1 it washed every organ out to paper.
+      envMapIntensity: outside ? 0.35 : 0.3,
       transparent: glass,
       depthWrite: !glass,
       side: part === 'liver' ? THREE.DoubleSide : THREE.FrontSide,
       emissive: PAINT[part],
       emissiveIntensity: 0,
     });
-    dress(mat, glass ? 'glass' : part in CODE ? (part as keyof typeof CODE) : 'plain');
+    const code = glass ? 'glass' : part in CODE ? (part as keyof typeof CODE) : 'plain';
+    dress(mat, code);
     if (!glass) mark(mat, outside);
     const mesh = new THREE.Mesh(geo, mat);
     if (glass) mesh.renderOrder = 3;
-    mesh.castShadow = outside;
-    // The closed skin would throw the organs into the dark.
-    mesh.receiveShadow = outside;
-    if (outside) mesh.customDepthMaterial = shadowOf();
+    mesh.castShadow = CASTS.includes(part);
+    // Nothing inside occluded anything else, so the cavity read as a collage. Glass casts no
+    // shadow: you are meant to see the drink through it.
+    mesh.receiveShadow = !glass;
+    if (mesh.castShadow) mesh.customDepthMaterial = shadowOf(code);
     // The pose moves points beyond the resting bounds.
     mesh.frustumCulled = false;
     parts[part] = mesh;
@@ -144,7 +158,9 @@ export async function loadFigure(url: string): Promise<Figure> {
   }
 
   // The body cavity: the inside of the skin, seen through an opening.
-  const lining = new THREE.MeshStandardMaterial({ side: THREE.BackSide, roughness: 1, color: 0x8a4f42 });
+  // Dark and dry. At the standard environment strength of 1 it caught the whole room and
+  // turned pale, which left the organs sitting on paper instead of inside a man.
+  const lining = new THREE.MeshStandardMaterial({ side: THREE.BackSide, roughness: 1, color: 0x56281f, envMapIntensity: 0.3 });
   dress(lining, 'cavity', true);
   mark(lining, false);
   const cavity = new THREE.Mesh(parts.skin.geometry, lining);
@@ -184,6 +200,8 @@ export async function loadFigure(url: string): Promise<Figure> {
   const turned = new THREE.Euler(0, 0, 0, 'YXZ');
   const pose = uniforms.uPose.value;
   let lit: Part | null = null;
+
+  if (import.meta.env.DEV) Object.assign(window, { fig: { group, parts, cavity } });
 
   return {
     group,

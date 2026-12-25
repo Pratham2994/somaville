@@ -22,7 +22,9 @@ const ALONE = 100;
 // One tap pours one cup. Holding pours on.
 const CUP_SECONDS = 2.8;
 const SWALLOW = 0.9;
-const HOME = { x: 0, y: 10.75, far: 31, turn: -0.2, tilt: 0.05 };
+// He stands whole in the frame, feet and all, so the paper floor and the shadow he casts on it are seen.
+// The camera is 24 degrees tall, so this distance puts his 17 units of height across most of the screen.
+const HOME = { x: 0, y: 7.25, far: 49, turn: -0.2, tilt: 0.05 };
 
 const $ = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -225,7 +227,7 @@ const lift = (e: PointerEvent) => {
 };
 canvas.addEventListener('pointerup', lift);
 canvas.addEventListener('pointercancel', lift);
-const zoom = (by: number) => (goal.far = THREE.MathUtils.clamp(goal.far * by, 6, 46));
+const zoom = (by: number) => (goal.far = THREE.MathUtils.clamp(goal.far * by, 6, 56));
 canvas.addEventListener('wheel', (e) => (e.preventDefault(), zoom(Math.exp(e.deltaY * 0.0011))), { passive: false });
 $('.organ .close').onclick = () => pick(null);
 
@@ -547,7 +549,7 @@ function frame(now: number) {
 
 addEventListener('resize', studio.resize);
 studio.resize();
-if (import.meta.env.DEV) Object.assign(window, { life, organsAt, pick, stomach, sip });
+if (import.meta.env.DEV) Object.assign(window, { life, organsAt, pick });
 document.body.classList.add('ready');
 tell('Give him something to drink. Hold the button to keep pouring.', 7);
 requestAnimationFrame(frame);

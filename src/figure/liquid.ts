@@ -387,12 +387,14 @@ export function createSpill(figure: Figure) {
         void main() {
           if (vFat < 0.06) discard;
           vec3 n = normalize(vN);
+          vec3 e = normalize(vEye);
           float key = max(dot(n, ${KEY}), 0.0);
-          // Wet, not painted on: a pale amber body with a lit side and a shaded one, and a sheen down the lit side.
-          vec3 col = vec3(0.86, 0.74, 0.42) * (0.42 + 0.20 * n.y + 0.62 * key) + vec3(1.0, 0.99, 0.94) * pow(key, 12.0) * 0.95;
-          // Thinnest where it curves away, so it sits on the leg instead of lying across it as a line.
-          float round = smoothstep(0.0, 0.55, max(dot(n, normalize(vEye)), 0.0));
-          gl_FragColor = vec4(col, 0.28 + 0.58 * round);
+          // Wet, not painted on: a pale amber body with a lit side and a shaded one, and a sheen that runs down it.
+          float sheen = pow(max(dot(reflect(-e, n), ${KEY}), 0.0), 26.0);
+          vec3 col = vec3(0.86, 0.74, 0.42) * (0.34 + 1.05 * key) + vec3(1.0, 0.99, 0.94) * sheen * 1.2;
+          // Thinner where it curves away, but not so thin that the lit side, which is an edge, is lost.
+          float round = smoothstep(0.0, 0.55, max(dot(n, e), 0.0));
+          gl_FragColor = vec4(col, 0.52 + 0.42 * round);
           #include <colorspace_fragment>
         }`,
     }),
