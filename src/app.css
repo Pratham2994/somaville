@@ -185,7 +185,8 @@ nav button:active {
   top: calc(70px + env(safe-area-inset-top));
   right: 18px;
   width: min(420px, calc(100vw - 36px));
-  max-height: min(640px, calc(100vh - 100px));
+  /* It starts 70px down and must stop above the row of buttons. */
+  max-height: calc(100dvh - 166px - env(safe-area-inset-top));
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 18px 22px 20px;
@@ -269,12 +270,19 @@ nav button:active {
   text-align: center;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 0.5s, translate 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: opacity 0.5s, translate 0.5s cubic-bezier(0.2, 0.8, 0.2, 1), bottom 0.5s;
 }
 
 .say.on {
   opacity: 1;
   translate: -50% 0;
+}
+
+/* In the wide shot he stands on the floor at the bottom of the frame. The line steps up off his feet. */
+@media (min-width: 761px) {
+  .wide .say {
+    bottom: calc(190px + env(safe-area-inset-bottom));
+  }
 }
 
 .organ {
@@ -320,7 +328,13 @@ nav button:active {
     min-width: 0;
     max-width: 78px;
     height: 64px;
-    font-size: 13px;
+    /* Nine buttons share the width, so the label has to shrink with it or it runs over its neighbour. */
+    font-size: clamp(10px, 2.9vw, 13px);
+  }
+
+  nav svg {
+    width: clamp(21px, 5.9vw, 26px);
+    height: clamp(21px, 5.9vw, 26px);
   }
 
   .say {

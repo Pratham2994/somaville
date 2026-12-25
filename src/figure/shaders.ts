@@ -9,7 +9,7 @@ export const uniforms = {
   uFrom: { value: Array.from({ length: MAX_OPENINGS }, () => new THREE.Vector3()) },
   uTo: { value: Array.from({ length: MAX_OPENINGS }, () => new THREE.Vector3()) },
   uRadius: { value: new Array<number>(MAX_OPENINGS).fill(0) },
-  uLip: { value: new THREE.Color(0xefd3c0) },
+  uLip: { value: new THREE.Color(0xe5c5aa) },
   uBack: { value: 1 },
   // Blood in the skin and muscles, heat, and a wet patch on the shorts, 0 to 1.
   uBlush: { value: 0 },
@@ -75,7 +75,8 @@ float toOpening(vec3 p, out vec2 dir) {
       dir = d / max(length(d), 1e-4);
     }
   }
-  return best;
+  // No knife cuts a true oval. Without this the opening reads as a shape laid over him.
+  return best + 0.03 * sin(p.y * 7.3 + p.x * 3.1) * cos(p.x * 9.7 - p.y * 2.3);
 }
 float toOpening(vec3 p) {
   vec2 dir;
@@ -89,6 +90,27 @@ float skinCut(vec3 p, out vec2 dir) {
 float skinCut(vec3 p) {
   vec2 dir;
   return skinCut(p, dir);
+}
+// How fast the cut distance changes as you walk along the skin. Where the skin slopes away,
+// at the shoulder, the same band of body covers much more of it, and the edge of the cut
+// would read as a line painted on instead of an edge with a thickness.
+float lipSlope(vec2 edge, vec3 n) {
+  return sqrt(max(1.0 - pow(dot(vec3(edge, 0.0), normalize(n)), 2.0), 0.05));
+}
+// Everything inside is lit through the cut and almost nothing else. A point deep in the body,
+// or one that lies near the rim, sees less of the room through the opening, so it takes less
+// light. Every lamp in the studio stands in front of him, so this, and not a cast shadow,
+// is what tells the eye how deep a thing lies.
+float roomLight(vec3 p) {
+  // Roughly where his front lies here: the belly stands furthest forward, the arms and the
+  // legs sit back from it. Depth into the body is measured from there, so a cut in a thin
+  // limb does not read as deep as one in the belly.
+  float front = 1.9 - 0.16 * p.x * p.x - 0.8 * smoothstep(8.5, 7.0, p.y);
+  float deep = clamp((front - p.z) / 1.7, 0.0, 1.0);
+  // How far inside the opening it lies, across the body. The deeper it is, the further in
+  // it has to be before the rim stops shading it.
+  float open = smoothstep(0.0, 0.25 + 1.5 * deep, -toOpening(p));
+  return (0.36 + 0.64 * open) * (1.0 - 0.62 * deep);
 }`;
 
 const fragmentHead = /* glsl */ `
@@ -108,13 +130,16 @@ ${cutting}`;
 // this way can catch it.
 const LAMP = 'vec2(-0.26, 0.97)';
 
-// A cut edge is not a drawn line. The skin rolls over a rim and the wall under it turns into
-// the body, so the lit side keeps the pale rim and the far side falls to raw flesh.
+// A cut edge is not a drawn line. It has layers: skin, then the pale fat under it, then the
+// dark red of the wall going into the body. The side of the cut that turns from the lamp
+// keeps less of all three.
 const lip = /* glsl */ `
-    vec3 lipTone = mix(vec3(0.21, 0.072, 0.058), uLip, 0.5 + 0.5 * dot(-edge, ${LAMP}));
-    diffuseColor.rgb = mix(lipTone, diffuseColor.rgb, smoothstep(0.012, 0.055, cut));`;
+    float band = cut / lipSlope(edge, vNormal);
+    float face = 0.5 + 0.5 * dot(-edge, ${LAMP});
+    vec3 lipTone = mix(vec3(0.3, 0.1, 0.085) * (0.6 + 0.8 * face), uLip * (0.72 + 0.38 * face), smoothstep(0.004, 0.022, band));
+    diffuseColor.rgb = mix(lipTone, diffuseColor.rgb, smoothstep(0.016, 0.05, band));`;
 
-// A dissolving gut: the same grains must go from the shadow too, or it casts what is not there.
+// The gut dissolves grain by grain, to show what lies behind it.
 const dissolve = /* glsl */ `if (fract(sin(dot(floor(vBody * 38.0), vec3(12.99, 78.23, 37.72))) * 43758.5) < uGone) discard;`;
 
 export const CODE = {
@@ -131,13 +156,11 @@ export const CODE = {
     float nose = exp(-pow(length(side - vec3(0.0, 14.98, 1.95)) / 0.17, 2.0));
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8, 0.1, 0.09), min(0.75, cheek * (0.12 + 0.5 * uBlush + 0.6 * uFever) + nose * 0.6 * uFever));
 ${lip}`,
-  // The skin has thickness. A ring of its inside wall stays inside the opening and turns away
-  // from every lamp, so the organs sit behind a dark edge instead of on a pale one.
-  // Deeper in, the far wall of the cavity falls off to almost nothing.
+  // The skin has thickness, so a ring of its inside wall stays inside the opening. It lies at
+  // the rim, where roomLight is at its lowest, and that is what gives the cut a dark edge.
   cavity: /* glsl */ `
-    float cut = skinCut(vBody);
-    if (cut < -0.075) discard;
-    diffuseColor.rgb *= (0.34 + 0.66 * smoothstep(-1.2, 1.3, vBody.z)) * (1.0 - 0.72 * smoothstep(0.0, -0.075, cut));`,
+    vec2 edge;
+    if (skinCut(vBody, edge) < -0.06 * lipSlope(edge, vNormal)) discard;`,
   shorts: /* glsl */ `
     vec2 edge;
     float cut = skinCut(vBody, edge);
@@ -190,34 +213,28 @@ export function dress(mat: THREE.Material, code: keyof typeof CODE, still = fals
         transformed.z += 0.075 * uBreath * exp(-pow((position.y - 12.3) / 1.1, 2.0)) * smoothstep(1.9, 1.3, abs(position.x)) * step(0.9, position.z);` : ''}
         transformed = pose(transformed);`);
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', fragmentHead).replace('#include <color_fragment>', `#include <color_fragment>\n${CODE[code]}`);
+    // Inside the body the light that falls on a thing is cut down where the body hides it.
+    // It goes on the lit colour, not on the paint, so a deep organ loses its shine with it.
+    if (code !== 'skin' && code !== 'shorts') {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <aomap_fragment>', `float room = roomLight(vBody);
+        // Organs lie packed against each other. Where one turns away from you it is up against
+        // its neighbour, and that edge is the only thing that tells two of them apart.
+        room *= 1.0 - 0.5 * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 3.0);
+        reflectedLight.directDiffuse *= room;
+        reflectedLight.directSpecular *= room;
+        reflectedLight.indirectDiffuse *= room;
+        reflectedLight.indirectSpecular *= room;`);
+    }
   };
 }
 
-// What each part throws away, for the shadow pass. A shadow of a piece that was cut off
-// would lie across the organs behind it.
-const GONE: Partial<Record<keyof typeof CODE, string>> = {
-  skin: 'if (skinCut(vBody) < 0.0) discard;',
-  shorts: 'if (skinCut(vBody) < 0.0) discard;',
-  cavity: 'if (skinCut(vBody) < -0.075) discard;',
-  liver: 'if (vBody.x + 0.25 * (vBody.y - 11.0) - 0.02 > 0.0) discard;',
-  muscles: 'if (toOpening(vBody) > 0.0 || (abs(vBody.x) < 1.4 && vBody.y > 6.9)) discard;',
-  smallgut: dissolve,
-  largegut: dissolve,
-};
-
-// The shadow must follow the pose too, and drop whatever the part drops.
-export function shadowOf(code: keyof typeof CODE = 'plain'): THREE.MeshDepthMaterial {
+// The shadow must follow the pose too.
+export function shadowOf(): THREE.MeshDepthMaterial {
   const mat = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
-  mat.customProgramCacheKey = () => `shadow ${code}`;
+  mat.customProgramCacheKey = () => 'shadow';
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader.replace('#include <common>', vertexHead).replace('#include <begin_vertex>', '#include <begin_vertex>\nvBody = position;\ntransformed = pose(transformed);');
-    const gone = GONE[code];
-    if (gone) {
-      shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>\nvarying vec3 vBody;\nuniform float uGone;\n${cutting}`)
-        .replace('void main() {', `void main() {\n${gone}`);
-    }
   };
   return mat;
 }

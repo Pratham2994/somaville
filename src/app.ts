@@ -22,9 +22,17 @@ const ALONE = 100;
 // One tap pours one cup. Holding pours on.
 const CUP_SECONDS = 2.8;
 const SWALLOW = 0.9;
-// He stands whole in the frame, feet and all, so the paper floor and the shadow he casts on it are seen.
+// The opening shot: he stands whole, feet and all, so the paper floor and the shadow he casts on it are seen.
 // The camera is 24 degrees tall, so this distance puts his 17 units of height across most of the screen.
-const HOME = { x: 0, y: 7.25, far: 49, turn: -0.2, tilt: 0.05 };
+const PORTRAIT = { x: 0, y: 7.25, far: 49, turn: -0.2, tilt: 0.05 };
+// Where the game is played: the open trunk fills the frame, and the head with its cut stays in.
+const HOME = { ...PORTRAIT, y: 11.9, far: 26 };
+// A phone is short of width, not of height, so there the close shot goes nearer and crops the thighs.
+// The frame widens this distance again by 1.18 on a tall screen.
+const NEAR = { ...HOME, far: 23 };
+const close = () => (innerWidth / innerHeight < 0.8 ? NEAR : HOME);
+// The opening shot is held this long, then the camera comes in by itself.
+const INTRO = 2.4;
 
 const $ = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -137,8 +145,11 @@ swarms.push(
   }),
 );
 
-const view = { ...HOME };
-const goal = { ...HOME };
+const view = { ...PORTRAIT };
+const goal = { ...PORTRAIT };
+let intro = INTRO;
+// Once the player has moved the camera, it is theirs: the opening move does not take it back.
+let taken = false;
 let picked: Part | null = null;
 
 function pick(part: Part | null) {
@@ -146,7 +157,8 @@ function pick(part: Part | null) {
   card.hidden = !picked;
   figure.glow(picked);
   if (!picked) {
-    Object.assign(goal, { x: HOME.x, y: HOME.y, far: HOME.far });
+    const { x, y, far } = close();
+    Object.assign(goal, { x, y, far });
     return;
   }
   const organ = ORGANS[picked]!;
@@ -217,6 +229,7 @@ canvas.addEventListener('pointermove', (e) => {
     zoom(spread / now);
     spread = now;
   } else if (moved > 6) {
+    taken = true;
     goal.turn = THREE.MathUtils.clamp(goal.turn - dx * 0.006, -1.15, 1.15);
     goal.y = THREE.MathUtils.clamp(goal.y + (dy * goal.far * 0.42) / innerHeight, 3, 15.6);
   }
@@ -227,7 +240,7 @@ const lift = (e: PointerEvent) => {
 };
 canvas.addEventListener('pointerup', lift);
 canvas.addEventListener('pointercancel', lift);
-const zoom = (by: number) => (goal.far = THREE.MathUtils.clamp(goal.far * by, 6, 56));
+const zoom = (by: number) => ((taken = true), (goal.far = THREE.MathUtils.clamp(goal.far * by, 6, 56)));
 canvas.addEventListener('wheel', (e) => (e.preventDefault(), zoom(Math.exp(e.deltaY * 0.0011))), { passive: false });
 $('.organ .close').onclick = () => pick(null);
 
@@ -241,7 +254,8 @@ const showGuide = (on: boolean) => {
 $('.guide .cites').innerHTML = Object.values(SOURCES)
   .map(({ cite, url }) => `<li><a href="${url}" target="_blank" rel="noopener">${cite}</a></li>`)
   .join('');
-$('.about').onclick = () => showGuide(!guideOpen);
+// One panel at a time: the About notes take the place of an organ card.
+$('.about').onclick = () => (pick(null), showGuide(!guideOpen));
 $('.guide .close').onclick = () => showGuide(false);
 
 addEventListener('keydown', (e) => {
@@ -472,6 +486,11 @@ function draw(dt: number) {
   for (const d of drips) d.mesh.visible = aside && picked !== 'pancreas';
   for (const s of swarms) s.update(time, dt);
 
+  // A run opens his arm and both legs, so the camera goes back to the whole man until he stops.
+  // It is the player's as soon as they move it, and then it stays where they put it.
+  const shot = running ? PORTRAIT : close();
+  if (!taken && !picked && intro <= 0) Object.assign(goal, { y: shot.y, far: shot.far });
+
   const ease = 1 - Math.exp(-dt * 3);
   cup.scale.setScalar(cup.scale.x + ((pouring ? 1 : 0) - cup.scale.x) * (1 - Math.exp(-dt * 9)));
   const open: Record<string, boolean> = {
@@ -491,7 +510,8 @@ function draw(dt: number) {
   studio.setPaper(paper);
   document.documentElement.style.setProperty('--paper', `#${paper.getHexString()}`);
 
-  const glide = calm.matches ? 1 : 1 - Math.exp(-dt * 3.4);
+  // The opening move is a slow push in. Moves the player asks for are quick.
+  const glide = calm.matches ? 1 : 1 - Math.exp(-dt * (intro > -2.6 && !taken ? 1.15 : 3.4));
   for (const k of ['x', 'y', 'far', 'turn', 'tilt'] as const) view[k] += (goal[k] - view[k]) * glide;
   const tall = innerWidth / innerHeight < 0.8;
   const far = view.far * (tall ? 1.18 : 1);
@@ -502,6 +522,7 @@ function draw(dt: number) {
   studio.camera.lookAt(view.x, eye, 0);
   figure.group.position.y = FEET + (running && !calm.matches ? 0.1 * Math.abs(Math.sin(time * 8)) : 0);
 
+  document.body.classList.toggle('wide', view.far > 34);
   hud(body, v, running);
   keepUp();
 }
@@ -532,6 +553,11 @@ function frame(now: number) {
   const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
   last = now;
   time += dt;
+  // The whole man is held for a beat, then the camera comes in to where the inside can be read.
+  // The first line waits for that, so nothing sits on the opening picture.
+  const opening = intro > 0;
+  intro -= dt;
+  if (opening && intro <= 0 && said === null) tell('Give him something to drink. Hold the button to keep pouring.', 7);
   const pace = winding ? Math.min(FASTEST, FAST * 2 ** (time - woundAt)) : PACE;
   if (winding < 0) {
     stopPour();
@@ -549,7 +575,6 @@ function frame(now: number) {
 
 addEventListener('resize', studio.resize);
 studio.resize();
-if (import.meta.env.DEV) Object.assign(window, { life, organsAt, pick });
+if (import.meta.env.DEV) Object.assign(window, { life, organsAt, pick, goal });
 document.body.classList.add('ready');
-tell('Give him something to drink. Hold the button to keep pouring.', 7);
 requestAnimationFrame(frame);

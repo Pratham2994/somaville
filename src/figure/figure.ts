@@ -11,23 +11,20 @@ export type Part = (typeof PARTS)[number];
 
 // Muted, natural colours. Only the blood is strong, so the eye finds it.
 const PAINT: Record<Part, number> = {
-  skin: 0xdcae90, shorts: 0xe4e0d8, brain: 0xd9b2ac, esophagus: 0xc08274, stomach: 0xe0a192, smallgut: 0xd79e8a, largegut: 0xc58a77,
-  liver: 0x77382b, gallbladder: 0x76854a, pancreas: 0xd9b776, kidneys: 0x8b3f37, bladder: 0xe6c3a4, heart: 0xad352f, lungs: 0xd6a49f,
+  skin: 0xdcae90, shorts: 0xe4e0d8, brain: 0xd0a9a3, esophagus: 0xc08274, stomach: 0xe0a192, smallgut: 0xd79e8a, largegut: 0xc58a77,
+  liver: 0x6d3327, gallbladder: 0x76854a, pancreas: 0xd9b776, kidneys: 0x8b3f37, bladder: 0xe6c3a4, heart: 0xad352f, lungs: 0xc69691,
   airway: 0xe6dac9, arteries: 0xb8322c, veins: 0x44568f, muscles: 0xa54036,
 };
 // How wet each part looks. A real organ has a broad, soft sheen, never a mirror highlight,
 // so none of them goes far below a half.
 const GLOSS: Record<Part, number> = {
   skin: 0.62, shorts: 0.95, brain: 0.54, esophagus: 0.55, stomach: 0.34, smallgut: 0.52, largegut: 0.54,
-  liver: 0.6, gallbladder: 0.5, pancreas: 0.66, kidneys: 0.58, bladder: 0.42, heart: 0.5, lungs: 0.74,
-  airway: 0.56, arteries: 0.46, veins: 0.48, muscles: 0.62,
+  liver: 0.74, gallbladder: 0.52, pancreas: 0.66, kidneys: 0.6, bladder: 0.42, heart: 0.64, lungs: 0.78,
+  airway: 0.56, arteries: 0.56, veins: 0.58, muscles: 0.62,
 };
 // You see through the walls of these, to the liquid in them.
 const GLASS: Part[] = ['stomach', 'bladder'];
 const OUTSIDE: Part[] = ['skin', 'shorts'];
-// Big enough that their shadow tells you what lies in front of what. The rest would only
-// cost a draw in the shadow pass and show nothing.
-const CASTS: Part[] = ['skin', 'shorts', 'liver', 'smallgut', 'largegut', 'lungs', 'heart', 'brain', 'kidneys', 'muscles'];
 
 // A pill-shaped cut through the skin, in body units.
 export interface Opening {
@@ -127,7 +124,7 @@ export async function loadFigure(url: string): Promise<Figure> {
     const geo = part === 'bladder' ? ball() : unpack(gltf.scene.getObjectByName(part) as THREE.Mesh);
     geo.computeVertexNormals();
     if (part === 'shorts') smoothCloth(geo);
-    if (part !== 'bladder') warmShade(geo, outside ? 0.5 : 0.72);
+    if (part !== 'bladder') warmShade(geo, outside ? 0.5 : 0.8);
     const mat = new THREE.MeshStandardMaterial({
       color: PAINT[part],
       vertexColors: true,
@@ -141,16 +138,16 @@ export async function loadFigure(url: string): Promise<Figure> {
       emissive: PAINT[part],
       emissiveIntensity: 0,
     });
-    const code = glass ? 'glass' : part in CODE ? (part as keyof typeof CODE) : 'plain';
-    dress(mat, code);
+    dress(mat, glass ? 'glass' : part in CODE ? (part as keyof typeof CODE) : 'plain');
     if (!glass) mark(mat, outside);
     const mesh = new THREE.Mesh(geo, mat);
     if (glass) mesh.renderOrder = 3;
-    mesh.castShadow = CASTS.includes(part);
-    // Nothing inside occluded anything else, so the cavity read as a collage. Glass casts no
-    // shadow: you are meant to see the drink through it.
-    mesh.receiveShadow = !glass;
-    if (mesh.castShadow) mesh.customDepthMaterial = shadowOf(code);
+    mesh.castShadow = outside;
+    // Every lamp in the studio stands in front of him, and the organs lie packed against the
+    // front wall, so a shadow of one on another always falls behind what you can see.
+    // roomLight in the shader does that work instead.
+    mesh.receiveShadow = outside;
+    if (outside) mesh.customDepthMaterial = shadowOf();
     // The pose moves points beyond the resting bounds.
     mesh.frustumCulled = false;
     parts[part] = mesh;
@@ -164,7 +161,9 @@ export async function loadFigure(url: string): Promise<Figure> {
   dress(lining, 'cavity', true);
   mark(lining, false);
   const cavity = new THREE.Mesh(parts.skin.geometry, lining);
-  cavity.receiveShadow = true;
+  // It is the other face of the skin, which is the only thing that casts here, so a shadow
+  // on it could only be the skin's own, landing where it already lies.
+  cavity.receiveShadow = false;
   cavity.frustumCulled = false;
   group.add(cavity);
 
@@ -200,8 +199,6 @@ export async function loadFigure(url: string): Promise<Figure> {
   const turned = new THREE.Euler(0, 0, 0, 'YXZ');
   const pose = uniforms.uPose.value;
   let lit: Part | null = null;
-
-  if (import.meta.env.DEV) Object.assign(window, { fig: { group, parts, cavity } });
 
   return {
     group,

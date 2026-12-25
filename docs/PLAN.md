@@ -72,6 +72,7 @@ One body minute passes each real second. Fast forward starts at 25 and doubles e
 | 2026-12-25 | Alcohol is cleared at a steady rate, caffeine by halves | That is how the two really work, and the difference is visible in the liver card. |
 | 2026-12-25 | He wets himself at 640 mL instead of holding for ever | A limit with no consequence is not a limit. It is shown calmly, with no joke. |
 | 2026-12-25 | A second flu is milder, and the memory fades over months | The body really does remember. It also rewards playing on. |
+| 2026-12-25 | The camera opens on the whole man, then comes in to the trunk by itself | The first picture is a whole person, not a diagram. The move teaches that the camera can move. It gives way to the player for good the moment they drag or zoom. |
 
 ## What is simplified (game choices)
 
